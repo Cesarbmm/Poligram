@@ -1,0 +1,398 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/domain/repositories/account_repository.dart';
+import '../../features/auth/presentation/providers/account.dart';
+import '../../features/auth/presentation/screens/access_screens.dart';
+import '../../features/auth/presentation/screens/onboarding_screen.dart';
+import '../../features/communities/presentation/screens/community_screen.dart';
+import '../../features/feed/presentation/screens/feed_screen.dart';
+import '../../features/messaging/presentation/screens/messaging_screen.dart';
+import '../../features/notifications/presentation/screens/notifications_screen.dart';
+import '../../features/profile/presentation/screens/profile_screen.dart';
+import '../../features/social/presentation/screens/discovery.dart';
+import '../../shared/widgets/ui.dart';
+
+const _publicRoutes = {
+  '/bienvenida',
+  '/login',
+  '/registro',
+  '/verificar',
+  '/recuperar',
+};
+const _setupRoutes = {
+  AccountStage.identity: '/onboarding/identidad',
+  AccountStage.academics: '/onboarding/estudios',
+  AccountStage.interests: '/onboarding/intereses',
+};
+
+String? accountRedirect(
+  String path,
+  AccountStage? stage, {
+  required bool recovery,
+}) {
+  if (stage == null) return path == '/cargando' ? null : '/cargando';
+  if (recovery && stage != AccountStage.signedOut) {
+    return path == '/recuperar/clave' ? null : '/recuperar/clave';
+  }
+  if (stage == AccountStage.signedOut) {
+    return _publicRoutes.contains(path) ? null : '/bienvenida';
+  }
+  if (stage == AccountStage.unavailable) {
+    return path == '/cuenta' ? null : '/cuenta';
+  }
+  final setupRoute = _setupRoutes[stage];
+  if (setupRoute != null) return path == setupRoute ? null : setupRoute;
+  if (_publicRoutes.contains(path) ||
+      path == '/cargando' ||
+      path == '/cuenta' ||
+      path.startsWith('/onboarding') ||
+      path == '/recuperar/clave') {
+    return '/inicio';
+  }
+  return null;
+}
+
+final router = Provider<GoRouter>((ref) {
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(account, (_, _) => refresh.value++);
+  ref.listen(authJourney, (_, _) => refresh.value++);
+  final result = GoRouter(
+    initialLocation: '/cargando',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final path = state.uri.path;
+      if (kDebugMode && path == '/desarrollo/componentes') return null;
+      final snapshot = ref.read(account);
+      if (snapshot.hasError && path == '/cargando') return null;
+      return accountRedirect(
+        path,
+        snapshot.value?.stage,
+        recovery: ref.read(authJourney).recovery,
+      );
+    },
+    errorBuilder: (context, state) => Scaffold(
+      appBar: AppBar(title: const Text('Página no disponible')),
+      body: FeatureState(
+        'No encontramos esta página',
+        'Vuelve al inicio para continuar.',
+        onRetry: () => context.go('/inicio'),
+      ),
+    ),
+    routes: [
+      _route('/cargando', const _AccountLoading()),
+      _route('/cuenta', const _AccountUnavailable()),
+      _route('/bienvenida', const WelcomeScreen()),
+      _route('/login', const CredentialsScreen(EntryKind.signIn)),
+      _route('/registro', const CredentialsScreen(EntryKind.register)),
+      _route('/verificar', const VerifyScreen()),
+      _route('/recuperar', const CredentialsScreen(EntryKind.recover)),
+      _route(
+        '/recuperar/clave',
+        const CredentialsScreen(EntryKind.newPassword),
+      ),
+      _route(
+        '/onboarding/identidad',
+        const OnboardingScreen(OnboardingStep.identity),
+      ),
+      _route(
+        '/onboarding/estudios',
+        const OnboardingScreen(OnboardingStep.academics),
+      ),
+      _route(
+        '/onboarding/intereses',
+        const OnboardingScreen(OnboardingStep.interests),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, navigation) => _Shell(navigation),
+        branches: [
+          StatefulShellBranch(routes: [_route('/inicio', const FeedScreen())]),
+          StatefulShellBranch(
+            routes: [_route('/explorar', const DiscoveryScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [
+              _route(
+                '/crear',
+                const FeatureState(
+                  'Creación de publicaciones',
+                  'El editor de publicaciones y encuestas estará disponible en una próxima fase.',
+                  icon: Icons.add_box_outlined,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [_route('/comunidad', const CommunityScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [_route('/perfil', const ProfileScreen())],
+          ),
+        ],
+      ),
+      _route('/mensajes', const _Detail('Mensajes', MessagingScreen())),
+      _route('/mensajes/:id', const _Detail('Conversación', MessagingScreen())),
+      _route(
+        '/notificaciones',
+        const _Detail('Notificaciones', NotificationsScreen()),
+      ),
+      _route(
+        '/preferencias',
+        const _Detail('Preferencias', PreferencesScreen()),
+      ),
+      _route(
+        '/preferencias/intereses',
+        const OnboardingScreen(OnboardingStep.interests, edit: true),
+      ),
+      GoRoute(
+        path: '/personas/:id',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail('Perfil', PublicProfileScreen(state.pathParameters['id']!)),
+        ),
+      ),
+      GoRoute(
+        path: '/publicaciones/:id',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail('Publicación', PostDetailScreen(state.pathParameters['id']!)),
+        ),
+      ),
+      _route(
+        '/comunidades/:id',
+        const _Detail(
+          'Comunidad',
+          FeatureState(
+            'Detalle de comunidad',
+            'La gestión de comunidades estará disponible en una próxima fase.',
+          ),
+        ),
+      ),
+      _route(
+        '/eventos/:id',
+        const _Detail(
+          'Evento',
+          FeatureState(
+            'Detalle de evento',
+            'La agenda y reserva de cupos desde la app estarán disponibles en una próxima fase.',
+          ),
+        ),
+      ),
+      _route(
+        '/marketplace',
+        const _Detail(
+          'Marketplace',
+          FeatureState(
+            'Marketplace estudiantil',
+            'La compraventa estará disponible en una próxima fase.',
+          ),
+        ),
+      ),
+      _route(
+        '/marketplace/:id',
+        const _Detail(
+          'Artículo',
+          FeatureState(
+            'Artículo de marketplace',
+            'El catálogo de artículos estará disponible en una próxima fase.',
+          ),
+        ),
+      ),
+      if (kDebugMode)
+        _route(
+          '/desarrollo/componentes',
+          const _Detail('Componentes', _ComponentCatalog()),
+        ),
+    ],
+  );
+  ref.onDispose(() {
+    result.dispose();
+    refresh.dispose();
+  });
+  return result;
+});
+
+GoRoute _route(String path, Widget screen) => GoRoute(
+  path: path,
+  pageBuilder: (context, state) => _page(context, state, screen),
+);
+
+Page<void> _page(BuildContext context, GoRouterState state, Widget screen) {
+  final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  if (reduce) return NoTransitionPage(key: state.pageKey, child: screen);
+  return MaterialPage(key: state.pageKey, child: screen);
+}
+
+class _Detail extends StatelessWidget {
+  const _Detail(this.title, this.child);
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(title)),
+    body: SafeArea(child: child),
+  );
+}
+
+class _Shell extends StatelessWidget {
+  const _Shell(this.navigation);
+  final StatefulNavigationShell navigation;
+
+  @override
+  Widget build(BuildContext context) {
+    final index = navigation.currentIndex;
+    const labels = ['Inicio', 'Explorar', 'Crear', 'Comunidad', 'Perfil'];
+    return PopScope(
+      canPop: index == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && index != 0) navigation.goBranch(0);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: index == 0 ? const Brand(width: 116) : Text(labels[index]),
+          actions: [
+            if (index == 0) ...[
+              IconButton(
+                tooltip: 'Mensajes',
+                icon: const Icon(Icons.chat_bubble_outline),
+                onPressed: () => context.push('/mensajes'),
+              ),
+              IconButton(
+                tooltip: 'Notificaciones',
+                icon: const Icon(Icons.notifications_outlined),
+                onPressed: () => context.push('/notificaciones'),
+              ),
+            ],
+            if (index == 4)
+              IconButton(
+                tooltip: 'Preferencias',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => context.push('/preferencias'),
+              ),
+          ],
+        ),
+        body: SafeArea(bottom: false, child: navigation),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: index,
+          labelBehavior: MediaQuery.textScalerOf(context).scale(10) > 15
+              ? NavigationDestinationLabelBehavior.onlyShowSelected
+              : NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: (next) =>
+              navigation.goBranch(next, initialLocation: next == index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Inicio',
+            ),
+            NavigationDestination(icon: Icon(Icons.search), label: 'Explorar'),
+            NavigationDestination(
+              icon: Icon(Icons.add_box_outlined),
+              selectedIcon: Icon(Icons.add_box),
+              label: 'Crear',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.groups_outlined),
+              selectedIcon: Icon(Icons.groups),
+              label: 'Comunidad',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: 'Perfil',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountLoading extends ConsumerWidget {
+  const _AccountLoading();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    body: ref.watch(account).hasError
+        ? FeatureState(
+            'No pudimos cargar tu sesión',
+            'Verifica la conexión con Poligram.',
+            onRetry: () => ref.invalidate(account),
+          )
+        : const Center(child: CircularProgressIndicator()),
+  );
+}
+
+class _AccountUnavailable extends ConsumerWidget {
+  const _AccountUnavailable();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    body: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const FeatureState(
+          'Cuenta no disponible',
+          'Revisa el estado de tu cuenta o vuelve a iniciar sesión.',
+        ),
+        TextButton(
+          onPressed: () async {
+            try {
+              await ref.read(account.notifier).signOut();
+            } catch (_) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'No se pudo cerrar la sesión. Inténtalo de nuevo.',
+                    ),
+                  ),
+                );
+              }
+            }
+          },
+          child: const Text('Cerrar sesión'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ComponentCatalog extends StatelessWidget {
+  const _ComponentCatalog();
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(16),
+    children: [
+      const Brand(),
+      const TextField(decoration: InputDecoration(labelText: 'Campo de texto')),
+      FilledButton(onPressed: () {}, child: const Text('Botón principal')),
+      OutlinedButton(onPressed: () {}, child: const Text('Botón secundario')),
+      const Card(
+        child: ListTile(
+          title: Text('Tarjeta'),
+          leading: StudentAvatar('Estudiante'),
+        ),
+      ),
+      const Wrap(
+        children: [
+          Chip(label: Text('Etiqueta')),
+          FilterChip(
+            label: Text('Seleccionado'),
+            selected: true,
+            onSelected: null,
+          ),
+        ],
+      ),
+      const InlineError('Mensaje de error'),
+      const FeatureState('Estado vacío', 'Descripción del estado.'),
+      const LinearProgressIndicator(),
+    ],
+  );
+}

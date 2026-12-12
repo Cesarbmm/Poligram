@@ -1,0 +1,61 @@
+# Datos y visibilidad
+
+Todas las entidades usan UUID, sus claves externas son explícitas y el historial temporal usa `timestamptz`. Las asociaciones tienen claves compuestas donde su pertenencia forma parte de la identidad. Los campos y tipos completos viven en las migraciones.
+
+```mermaid
+erDiagram
+  AUTH_USERS ||--|| PROFILES : habilita
+  PROFILES ||--|| PROFILE_SETTINGS : configura
+  ACADEMIC_UNITS ||--o{ CAREERS : agrupa
+  CAREERS ||--o{ PROFILES : identifica
+  PROFILES ||--o{ USER_INTERESTS : elige
+  INTERESTS ||--o{ USER_INTERESTS : clasifica
+  PROFILES ||--o{ FRIENDSHIPS : solicita_o_recibe
+  PROFILES ||--o{ USER_BLOCKS : bloquea_o_recibe
+  PROFILES ||--o{ POSTS : publica
+  POSTS ||--o{ POST_MEDIA : adjunta
+  POSTS ||--o{ POST_TAGS : etiqueta
+  INTERESTS ||--o{ POST_TAGS : vincula
+  POSTS ||--o{ COMMENTS : recibe
+  POSTS ||--o{ REACTIONS : recibe
+  POSTS ||--o{ SAVED_POSTS : guarda
+  POSTS ||--o| POLLS : incluye
+  POLLS ||--o{ POLL_OPTIONS : ofrece
+  POLL_OPTIONS ||--o{ POLL_VOTES : recibe
+  PROFILES ||--o{ COMMUNITIES : administra
+  COMMUNITIES ||--o{ COMMUNITY_MEMBERS : incorpora
+  PROFILES ||--o{ COMMUNITY_MEMBERS : participa
+  COMMUNITIES ||--o{ EVENTS : organiza
+  EVENTS ||--o{ EVENT_PARTICIPANTS : registra
+  EVENTS ||--o{ EVENT_MEDIA : adjunta
+  EVENTS o|--o| POSTS : anuncia
+  COMMUNITIES ||--o{ MARKETPLACE_LISTINGS : aloja
+  MARKETPLACE_LISTINGS ||--o{ LISTING_MEDIA : adjunta
+  CONVERSATIONS ||--o{ CONVERSATION_MEMBERS : admite
+  PROFILES ||--o{ CONVERSATION_MEMBERS : participa
+  CONVERSATION_MEMBERS ||--o{ MESSAGES : envía
+  MESSAGES ||--o| MESSAGE_MEDIA : adjunta
+  PROFILES ||--o{ NOTIFICATIONS : recibe
+  PROFILES ||--o{ REPORTS : crea
+  REPORTS ||--o{ MODERATION_ACTIONS : registra
+```
+
+| Dominio | Entidades y campos principales | Estados y visibilidad |
+| --- | --- | --- |
+| Identidad | `profiles(id, display_name, nickname, career_id, semester, avatar_path, cover_path, status, onboarding_completed_at)`, `profile_settings(user_id, discoverable)` | `active` o `suspended`. Borrador propio verificable, perfil social para miembros activos. El correo permanece en Auth |
+| Catálogo | `academic_units(id, code, name)`, `careers(id, unit_id, code, name, modality, admission_2026_b)`, `interests(id, slug, name, category)`, `user_interests(user_id, interest_id)` | Catálogo para cuentas verificadas. Selecciones propias. Modalidad presencial o dual |
+| Social | `friendships(user_low, user_high, requested_by, status, responded_at)`, `user_blocks(blocker_id, blocked_id)` | `pending`, `accepted`, `rejected`. Un par canónico por amistad y bloqueo dirigido con efecto para ambos sentidos |
+| Feed | `posts(author_id, community_id, event_id, audience, body, published_at, removed_at)`, `post_media`, `post_tags(post_id, interest_id)`, `comments`, `reactions`, `saved_posts` | `institution`, `friends`, `self`, `community`. Retiro con fecha. Los hijos heredan la audiencia del post. Los guardados son privados |
+| Encuestas | `polls(post_id, question, closes_at)`, `poll_options(poll_id, label, position)`, `poll_votes(poll_id, user_id, option_id)` | Voto propio ligado a opción de la misma encuesta y uno por usuario |
+| Comunidades y eventos | `communities(owner_id, slug, kind, visibility)`, `community_members(community_id, user_id, role)`, `events(community_id, organizer_id, starts_at, ends_at, capacity, status)`, `event_participants`, `event_media` | Roles `owner`, `moderator`, `member`. Audiencia institucional o miembros. Eventos `scheduled`, `completed`, `cancelled` |
+| Marketplace | `marketplace_listings(community_id, seller_id, title, description, price_cents, currency, status)`, `listing_media` | `available`, `reserved`, `sold`, `withdrawn`. USD. Hereda el acceso a su comunidad |
+| Chats | `conversations(kind, direct_low, direct_high, title)`, `conversation_members`, `messages(conversation_id, sender_id, body, shared_post_id, shared_event_id, has_image)`, `message_media` | `direct` o `group`. Solo participantes. Los bloqueos cierran el directo y ocultan al remitente en grupos. Las referencias compartidas conservan sus permisos |
+| Avisos y moderación | `notifications(user_id, actor_id, kind, read_at)`, `reports(reporter_id, …, status)`, `moderation_actions(report_id, moderator_id, action, reason)` | Avisos propios con destino autorizado. Un objetivo por reporte. Acciones de moderación reservadas |
+
+Los metadatos multimedia registran contenedor por dominio, ruta única, MIME y bytes. Las tablas de perfiles representan las rutas de avatar y portada. La lectura del objeto sigue las políticas de su entidad. Los RPC usan un `search_path` vacío y reutilizan las funciones de permisos.
+
+## Orden de recomendaciones
+
+Personas pondera Jaccard de intereses (40 %), amigos en común (30 %), afinidad académica (15 %) y comunidades (15 %). Cada término está entre 0 y 1. La afinidad académica vale 1 para la misma carrera y 0,5 para la misma unidad. Se redistribuye el peso de las señales faltantes. Se excluyen el propio perfil, amistades y solicitudes pendientes, bloqueos, suspensiones y perfiles que desactivaron su descubrimiento.
+
+Feed aplica la audiencia de cada publicación antes de puntuar. Usa Jaccard de etiquetas con intereses (50 %), recencia con vida media de 7 días (30 %) y cercanía (20 %). Si faltan intereses, redistribuye el peso sobre recencia y cercanía. Los posts vinculados con eventos concluidos o cancelados salen del ranking. Las publicaciones generales se siguen pudiendo consultar en su ruta de detalle.
