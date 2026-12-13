@@ -5,7 +5,7 @@ select ord::int n, item::uuid id
 from jsonb_array_elements_text(:'fixture_users'::jsonb) with ordinality as a(item, ord);
 
 create temp table seed_careers as
-select id, row_number() over (order by code)::int n from public.careers;
+select id, level_count, row_number() over (order by code)::int n from public.careers;
 create temp table seed_interests as
 select id, row_number() over (order by category, slug)::int n, category from public.interests;
 create temp table seed_communities as
@@ -21,7 +21,7 @@ update public.profiles p set
   display_name = case u.n when 2 then 'Dani · Deportes' when 3 then 'Alex · Amistades'
     when 4 then 'Sam · Comunidad' when 5 then 'Cris · Privacidad' else 'Estudiante de prueba ' || u.n end,
   nickname = 'prueba_' || lpad(u.n::text, 3, '0'),
-  career_id = c.id, semester = 1 + u.n % 8,
+  career_id = c.id, semester = 1 + u.n % c.level_count,
   onboarding_completed_at = coalesce(p.onboarding_completed_at, now())
 from seed_users u join seed_careers c on c.n = 1 + (u.n / 5) % 24
 where u.n > 1 and p.id = u.id and p.nickname is null;

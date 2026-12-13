@@ -122,29 +122,65 @@ export async function verifyStack(stack) {
   assert.equal(firstLogin.ok, false);
   assert.equal((await request(status, '/rest/v1/profiles')).ok, false);
 
-  const confirmation = await otp(stack, email, 'Verifica');
+  const firstCode = await otp(stack, email, 'Verifica');
+  await delay(15500);
+  await json(status, '/auth/v1/resend', { method: 'POST', body: { email, type: 'signup' } });
+  const confirmation = await otp(stack, email, 'Verifica', firstCode.id);
+  assert.notEqual(confirmation.id, firstCode.id);
+  const invalid = String((Number(confirmation.code) + 1) % 1000000).padStart(6, '0');
+  assert.equal((await request(status, '/auth/v1/verify', { method: 'POST',
+    body: { email, token: invalid, type: 'email' } })).ok, false);
   let newcomer = await json(status, '/auth/v1/verify', { method: 'POST',
     body: { email, token: confirmation.code, type: 'email' } });
   assert.ok(newcomer.access_token);
   assert.deepEqual(await rpc(status, 'ranked_feed', newcomer), []);
   assert.deepEqual(await rpc(status, 'recommend_people', newcomer), []);
   const auth = { token: newcomer.access_token };
-  const careers = await json(status, '/rest/v1/careers?order=code', auth);
+  const careers = await json(status, '/rest/v1/careers?select=*,academic_units(name),career_interests(interest_id,weight)&order=code', auth);
   assert.equal(careers.length, 30);
   assert.equal(careers.filter((career) => career.admission_2026_b).length, 28);
-  const topics = await json(status, '/rest/v1/interests?limit=2', auth);
+  const computing = careers.find((c) => c.code === 'computacion');
+  const tech = careers.find((c) => c.code === 'tecnologia-superior-en-desarrollo-de-software');
+  const software = careers.find((c) => c.code === 'software');
+  const catalog = await json(status, '/rest/v1/interests', auth);
+  const suggestionsFor = (career) => career.career_interests.sort((a,b) => b.weight - a.weight)
+    .map((link) => catalog.find((i) => i.id === link.interest_id));
+  assert.equal(suggestionsFor(computing)[0].slug, 'inteligencia-artificial');
+  assert.equal(suggestionsFor(tech)[0].slug, 'desarrollo-web');
+  const topics = [suggestionsFor(computing)[0], catalog.find((i) => i.slug === 'musica')];
   const nickname = 'test_' + randomUUID().slice(0, 8);
+  const available = (nickname_value) => rpc(status, 'nickname_available', newcomer, { nickname_value });
+  assert.equal(await available(' PRUEBA_002 '), false);
+  assert.equal(await available('no.valido'), false);
+  assert.equal(await available(nickname), true);
   await rpc(status, 'save_onboarding_identity', newcomer, { name_value: 'Cuenta de integración', nickname_value: nickname });
+  assert.equal(await available(nickname), true);
   await rpc(status, 'save_onboarding_academics', newcomer, { career_value: careers[0].id, semester_value: 3 });
+  for (const [career_value, semester_value] of [[tech.id, 5], [software.id, 10], [computing.id, 9], [computing.id, 0]]) {
+    await rpc(status, 'save_onboarding_academics', newcomer, { career_value, semester_value });
+    const [current] = await json(status, '/rest/v1/profiles?id=eq.' + newcomer.user.id, auth);
+    assert.equal(current.semester, semester_value);
+  }
+  assert.deepEqual(await json(status, '/rest/v1/user_interests', auth), []);
+  for (const [career_value, semester_value] of [[null, 3], [tech.id, 6], [computing.id, -1], [computing.id, 10], [software.id, 11], [careers[0].id, 13]]) {
+    const invalidLevel = await request(status, '/rest/v1/rpc/save_onboarding_academics',
+      as(newcomer, { career_value, semester_value }));
+    assert.equal(invalidLevel.status, 400);
+  }
+  await rpc(status, 'save_onboarding_academics', newcomer, { career_value: computing.id });
+  await rpc(status, 'save_onboarding_academics', newcomer, { career_value: computing.id, semester_value: null });
   await rpc(status, 'save_interests', newcomer, {
     interest_ids: topics.map((topic) => topic.id), complete_onboarding: true,
   });
   newcomer = await signIn(status, email, password);
   const mine = await json(status, '/rest/v1/profiles?id=eq.' + newcomer.user.id, { token: newcomer.access_token });
   assert.equal(mine[0].nickname, nickname);
+  assert.equal(mine[0].career_id, computing.id);
+  assert.equal(mine[0].semester, null);
+  console.log('Alta sin nivel, carrera obligatoria y rango del nivel correctos.');
   assert.ok(mine[0].onboarding_completed_at);
   const persisted = await json(status, '/rest/v1/user_interests', { token: newcomer.access_token });
-  assert.equal(persisted.length, 2);
+  assert.deepEqual(persisted.map((row) => row.interest_id).sort(), topics.map((t) => t.id).sort());
   console.log('Registro, OTP, exclusión antes del onboarding y persistencia: correctos.');
 
   const fixture = fixtureCredentials(stack);
@@ -163,6 +199,19 @@ export async function verifyStack(stack) {
   const feed = await rpc(status, 'ranked_feed', newcomer);
   assert.ok(feed.length > 0);
   assert.ok(feed.every((post) => post.id !== fixtureId('post', 31) && post.score >= 0 && post.score <= 1));
+  await rpc(status, 'save_onboarding_academics', newcomer, { career_value: computing.id, semester_value: 0 });
+  assert.deepEqual((await rpc(status, 'ranked_feed', newcomer)).map((p) => p.id), feed.map((p) => p.id));
+  await rpc(status, 'save_onboarding_academics', newcomer, { career_value: computing.id });
+  const initialPeople = await rpc(status, 'recommend_people', newcomer);
+  assert.ok(initialPeople.some((p) => p.reasons.includes('Intereses en común')));
+  await rpc(status, 'save_interests', newcomer, { interest_ids: [], complete_onboarding: false });
+  const withoutTopics = await rpc(status, 'recommend_people', newcomer);
+  assert.ok(withoutTopics.length && withoutTopics.every((p) => !p.reasons.includes('Intereses en común')));
+  const generic = await rpc(status, 'ranked_feed', newcomer);
+  assert.ok(generic.length);
+  assert.notDeepEqual(generic.map((p) => p.id), feed.map((p) => p.id));
+  await rpc(status, 'save_interests', newcomer, { interest_ids: topics.map((t) => t.id) });
+  assert.deepEqual((await rpc(status, 'ranked_feed', newcomer)).map((p) => p.id), feed.map((p) => p.id));
 
   const avatarPath = player.user.id + '/' + randomUUID() + '.png';
   const invalidImage = await request(status, '/storage/v1/object/avatars/' + player.user.id + '/' + randomUUID() + '.png', {

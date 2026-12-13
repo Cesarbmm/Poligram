@@ -11,6 +11,7 @@ final socialRepository = Provider<SocialRepository>(
 
 final people = FutureProvider.autoDispose((ref) {
   ref.watch(account.select((value) => value.value?.profile?.id));
+  ref.watch(recommendationRevision);
   return ref.watch(socialRepository).recommendPeople();
 });
 

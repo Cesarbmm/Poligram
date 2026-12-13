@@ -5,7 +5,7 @@ typedef ProfileDetails = ({
   String? avatarPath,
   String? coverPath,
   String careerId,
-  int semester,
+  int? semester,
 });
 
 abstract interface class ProfileRepository {

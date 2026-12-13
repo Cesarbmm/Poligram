@@ -8,11 +8,16 @@
 | `FeedRepository` | `rankedFeed(limit)`, `findPost(id)`, `privatePhoto(path)` | Audiencia RLS y URLs firmadas de 60 s |
 | `SocialRepository` | `recommendPeople(limit)`, `findPerson(id)` | Miembro activo, filtros de bloqueos y descubrimiento |
 | RPC de onboarding | `save_onboarding_identity(name_value, nickname_value)`, `save_onboarding_academics(career_value, semester_value)`, `save_interests(interest_ids, complete_onboarding)` | Usuario verificado, escritura propia |
+| Disponibilidad | `nickname_available(nickname_value text) → boolean` | Cuenta activa y verificada. Normaliza espacios y mayúsculas, admite el nombre propio y devuelve falso si el formato es inválido o ya existe otro titular. La escritura sigue sujeta a UNIQUE y puede devolver 23505 |
 | RPC transaccionales | `accept_friendship(requester_id)`, `reserve_event(target_id)`, `link_avatar(path_value)` | Solicitud recibida, capacidad y pertenencia, o foto propia |
 | Realtime | Inserciones en `public.messages`, filtro `conversation_id=eq.<uuid>` | Participantes autorizados. El canal usa el JWT de la sesión |
 | RPC de exploración | `ranked_feed(item_limit)`, `recommend_people(item_limit)` | Intento acotado de lectura con máximo 50 resultados |
 
 `ranked_feed` devuelve ID, autor, texto, fecha UTC, referencias opcionales de evento y fotografía, y puntuación de orden interno. `recommend_people` devuelve ID, nickname, nombre visible, puntuación y razones. La puntuación sirve para ordenar y la interfaz solo muestra las razones.
+
+`save_onboarding_academics(career_value uuid, semester_value integer default null)` requiere una carrera válida. El nivel es `null` al omitirlo o borrarlo, `0` para Nivelación o un entero positivo hasta `careers.level_count`. Una malla anterior documentada admite hasta `previous_level_count`. Al cambiar de carrera se limpia el nivel. El campo `semester` es nullable en los consumidores.
+
+`loadCareers()` lee `career_interests(interest_id, weight)` junto con la unidad y los niveles. Se muestran hasta ocho coincidencias académicas en orden de peso descendente, con desempate por nombre. Todo interés permanece disponible una sola vez. `save_interests` recibe solo la selección explícita, o un conjunto vacío al omitirla.
 
 ## Operaciones futuras
 
@@ -27,10 +32,12 @@
 | Pantalla | Ruta |
 | --- | --- |
 | Acceso | `/bienvenida`, `/login`, `/registro`, `/verificar`, `/recuperar`, `/recuperar/clave` |
-| Onboarding | `/onboarding/identidad`, `/onboarding/estudios`, `/onboarding/intereses` |
+| Onboarding | `/onboarding/identidad`, `/onboarding/estudios`, `/onboarding/intereses`, `/onboarding/listo` |
 | Ramas | `/inicio`, `/explorar`, `/crear`, `/comunidad`, `/perfil` |
 | Detalles | `/personas/:id`, `/publicaciones/:id`, `/comunidades/:id`, `/eventos/:id`, `/marketplace/:id` |
 | Destinos | `/marketplace`, `/mensajes`, `/mensajes/:id`, `/notificaciones`, `/preferencias`, `/preferencias/intereses` |
 | Debug | `/desarrollo/componentes` |
 
 Un autor conserva el detalle de publicaciones y fotos según audiencia. Los eventos concluidos salen del feed recomendado y se consultarán desde un historial explícito. Sus detalles siguen bajo las reglas de membresía y bloqueo.
+
+Una sesión en recuperación solo puede cambiar de clave o cancelarse. Durante el alta se puede regresar a pasos previos y el servidor determina hasta dónde avanzar. La pantalla de finalización solo se muestra tras guardar el onboarding. Al editar intereses, M1 invalida `recommendationRevision` para renovar `ranked_feed` y `recommend_people` en las ramas que ya están abiertas.
