@@ -7,9 +7,17 @@ El PDF y ZIP originales están en `resources/`, que Git ignora. El PDF contiene 
 | `PoliGram_Link del prototipo.pdf` | `7694c29735e6841c63bd8c705ddae56d72369c97b65e382e4b5ada6e4ccb539f` |
 | `Poligram-Android-final-final.zip` | `c68d6849baa4894f0322a2475421c741401f19589184ea2b79fc712f917cfb7a` |
 
+## Recursos de M1
+
+Para M1 se reutilizaron sin modificar los retratos ficticios `student_portraits.png` del ZIP en `app/assets/brand/student-portraits.png`. El widget `Portrait` selecciona cada retrato en la cuadrícula de 3 × 2.
+
+La segunda iteración parte de `resources/IDEALOGOS.jpeg` y `resources/buho.png`. Los [SVG](../app/brand/orbit/) definen los trazos del logotipo y el isotipo. Flutter usa exportaciones PNG de alta resolución y Android incluye un vector animado desde API 31. Las [cuatro poses](../app/assets/mascot/) se extrajeron por regiones conectadas del canal alfa, lo que permite conservar las puntas de las alas aunque se crucen los rectángulos de recorte. Véanse las [notas de M1](../docs/m1.md) para fuentes y licencias.
+
 ## Catálogo EPN
 
 La [oferta de tercer nivel](https://www.epn.edu.ec/oferta-de-grado/) enumera 24 programas de grado, cuatro tecnológicos presenciales y dos duales. La [admisión 2026-B](https://www.epn.edu.ec/admision-tercer-nivel/) señala 24 de grado y cuatro tecnológicos para ese periodo. Usamos las adscripciones de la tabla 4 del [informe institucional](https://www.epn.edu.ec/wp-content/uploads/2026/04/Informe_narrativo_EPN_final.pdf#page=18) y la [oferta de ESFOT](https://esfot.epn.edu.ec/). Las carreras duales permanecen elegibles en el onboarding y tienen `admission_2026_b = false`. Verificar el control del correo institucional es independiente de la acreditación oficial de matrícula.
+
+Para M1 se tomaron las duraciones de las [fichas de grado y tecnología](https://www.epn.edu.ec/oferta-de-grado/), incluidas [Ciencia de Datos e IA](https://www.epn.edu.ec/ciencias-de-datos-e-inteligencia-artificial/), [Administración](https://www.epn.edu.ec/licenciatura-administracion-de-empresas/) y [Procesamiento de Alimentos](https://www.epn.edu.ec/procesamiento-de-alimentos/). El nivel extra se habilita por carrera con respaldo de mallas previas de [Agroindustria](https://webhistorico.epn.edu.ec/wp-content/uploads/2019/08/malla_curricular_agroindustria_12-2016.pdf), [Geología](https://webhistorico.epn.edu.ec/wp-content/uploads/2017/08/Geologia_malla.pdf), [Ambiental](https://webhistorico.epn.edu.ec/wp-content/uploads/2006/09/malla_ambiental_2016.pdf), [Mecánica](https://www.epn.edu.ec/wp-content/uploads/2019/07/MALLA-CURRICULAR-ING-MECANICA.pdf), [Software](https://webhistorico.epn.edu.ec/wp-content/uploads/2019/08/MallaCurricularIngenieriaSoftware.pdf) y [Tecnologías de la Información](https://www.epn.edu.ec/wp-content/uploads/2019/08/Malla-Curricular-Tecnologias-de-la-Informaci%C3%B3n.pdf). Las afinidades temáticas son propuestas de producto editables.
 
 ## Skills y convenciones
 

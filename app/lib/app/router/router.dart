@@ -5,8 +5,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/domain/repositories/account_repository.dart';
 import '../../features/auth/presentation/providers/account.dart';
+import '../../features/auth/presentation/providers/preview.dart';
+import '../../features/auth/presentation/screens/preview_screen.dart';
+import '../../features/auth/presentation/widgets/entry_theme.dart';
 import '../../features/auth/presentation/screens/access_screens.dart';
 import '../../features/auth/presentation/screens/onboarding_screen.dart';
+import '../../features/auth/presentation/screens/preferences_screen.dart';
+import '../../features/auth/presentation/screens/verify_screen.dart';
+import '../../features/auth/presentation/screens/welcome.dart';
 import '../../features/communities/presentation/screens/community_screen.dart';
 import '../../features/feed/presentation/screens/feed_screen.dart';
 import '../../features/messaging/presentation/screens/messaging_screen.dart';
@@ -32,19 +38,31 @@ String? accountRedirect(
   String path,
   AccountStage? stage, {
   required bool recovery,
+  bool pending = false,
+  bool justCompleted = false,
 }) {
   if (stage == null) return path == '/cargando' ? null : '/cargando';
   if (recovery && stage != AccountStage.signedOut) {
     return path == '/recuperar/clave' ? null : '/recuperar/clave';
   }
   if (stage == AccountStage.signedOut) {
+    if (pending && path == '/cargando') return '/verificar';
     return _publicRoutes.contains(path) ? null : '/bienvenida';
   }
   if (stage == AccountStage.unavailable) {
     return path == '/cuenta' ? null : '/cuenta';
   }
   final setupRoute = _setupRoutes[stage];
-  if (setupRoute != null) return path == setupRoute ? null : setupRoute;
+  if (setupRoute != null) {
+    final allowed = _setupRoutes.entries.any(
+      (e) => e.value == path && e.key.index <= stage.index,
+    );
+    return allowed ? null : setupRoute;
+  }
+  if (justCompleted && path == '/onboarding/intereses') {
+    return '/onboarding/listo';
+  }
+  if (justCompleted && path == '/onboarding/listo') return null;
   if (_publicRoutes.contains(path) ||
       path == '/cargando' ||
       path == '/cuenta' ||
@@ -58,7 +76,8 @@ String? accountRedirect(
 final router = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(account, (_, _) => refresh.value++);
-  ref.listen(authJourney, (_, _) => refresh.value++);
+  ref.listen(authJourney.select((s) => s.recovery), (_, _) => refresh.value++);
+  final previewEnabled = kDebugMode && ref.watch(allowPreview);
   final result = GoRouter(
     initialLocation: '/cargando',
     refreshListenable: refresh,
@@ -66,11 +85,21 @@ final router = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       if (kDebugMode && path == '/desarrollo/componentes') return null;
       final snapshot = ref.read(account);
-      if (snapshot.hasError && path == '/cargando') return null;
+      if (snapshot.hasError) return path == '/cargando' ? null : '/cargando';
+      if (kDebugMode &&
+          previewEnabled &&
+          path == '/desarrollo/vista-previa' &&
+          snapshot.value?.stage == AccountStage.signedOut) {
+        return null;
+      }
+      final journey = ref.read(authJourney);
+      final id = snapshot.value?.profile?.id;
       return accountRedirect(
         path,
         snapshot.value?.stage,
-        recovery: ref.read(authJourney).recovery,
+        recovery: journey.recovery,
+        pending: journey.pending,
+        justCompleted: id != null && ref.read(finishing) == id,
       );
     },
     errorBuilder: (context, state) => Scaffold(
@@ -83,12 +112,32 @@ final router = Provider<GoRouter>((ref) {
     ),
     routes: [
       _route('/cargando', const _AccountLoading()),
+      if (kDebugMode && previewEnabled)
+        _route('/desarrollo/vista-previa', const PreviewScreen()),
       _route('/cuenta', const _AccountUnavailable()),
       _route('/bienvenida', const WelcomeScreen()),
       _route('/login', const CredentialsScreen(EntryKind.signIn)),
-      _route('/registro', const CredentialsScreen(EntryKind.register)),
-      _route('/verificar', const VerifyScreen()),
-      _route('/recuperar', const CredentialsScreen(EntryKind.recover)),
+      for (final (path, kind) in [
+        ('/registro', EntryKind.register),
+        ('/recuperar', EntryKind.recover),
+      ])
+        GoRoute(
+          path: path,
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            CredentialsScreen(kind, email: state.extra as String?),
+          ),
+        ),
+      GoRoute(
+        path: '/verificar',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          VerifyScreen(manual: state.extra as ManualCode?),
+        ),
+      ),
+      _route('/onboarding/listo', const WelcomeScreen(complete: true)),
       _route(
         '/recuperar/clave',
         const CredentialsScreen(EntryKind.newPassword),
@@ -222,8 +271,39 @@ GoRoute _route(String path, Widget screen) => GoRoute(
 );
 
 Page<void> _page(BuildContext context, GoRouterState state, Widget screen) {
+  final path = state.uri.path;
+  if (_publicRoutes.contains(path) ||
+      path.startsWith('/onboarding') ||
+      path == '/recuperar/clave' ||
+      path == '/cargando' ||
+      (kDebugMode && path == '/desarrollo/vista-previa')) {
+    screen = EntryTheme(child: screen);
+  }
   final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
   if (reduce) return NoTransitionPage(key: state.pageKey, child: screen);
+  if (_publicRoutes.contains(state.uri.path) ||
+      state.uri.path.startsWith('/onboarding') ||
+      state.uri.path == '/recuperar/clave') {
+    return CustomTransitionPage<void>(
+      key: state.pageKey,
+      child: screen,
+      transitionDuration: const Duration(milliseconds: 315),
+      reverseTransitionDuration: const Duration(milliseconds: 170),
+      transitionsBuilder: (_, animation, _, child) {
+        final curved = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(.055, 0),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
   return MaterialPage(key: state.pageKey, child: screen);
 }
 
@@ -324,7 +404,7 @@ class _AccountLoading extends ConsumerWidget {
             'Verifica la conexión con Poligram.',
             onRetry: () => ref.invalidate(account),
           )
-        : const Center(child: CircularProgressIndicator()),
+        : const Center(child: AnimatedBrand()),
   );
 }
 

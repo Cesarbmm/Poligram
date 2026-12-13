@@ -10,6 +10,7 @@ final feedRepository = Provider<FeedRepository>(
 );
 final feed = FutureProvider.autoDispose((ref) {
   ref.watch(account.select((value) => value.value?.profile?.id));
+  ref.watch(recommendationRevision);
   return ref.watch(feedRepository).rankedFeed();
 });
 final postDetails = FutureProvider.autoDispose.family<FeedPost?, String>((

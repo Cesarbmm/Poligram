@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp"
+            android:viewportWidth="288" android:viewportHeight="288">
+            <group android:name="symbol" android:translateX="97" android:translateY="73"
+                android:pivotX="47" android:pivotY="71">
+                <path android:fillColor="@color/launch_ink"
+                    android:pathData="M3 19C18 30 34 20 52 25C80 32 89 68 68 87C55 99 36 101 24 93V124H5V61Q5 50 10 41Q17 46 28 46C13 72 50 93 62 65Q68 68 71 76C72 53 57 41 38 41C17 41 5 36 3 19Z"/>
+                <path android:fillColor="#FF2453" android:pathData="M46 48A10.6 10.6 0 1 0 54 56A5.4 5.4 0 1 1 46 48Z"/>
+                <group android:name="star" android:pivotX="83" android:pivotY="26">
+                    <path android:fillColor="#FFC400" android:pathData="M83 14Q84 25 95 26Q84 27 83 38Q82 27 71 26Q82 25 83 14Z"/>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="symbol">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="rotation" android:valueFrom="-15" android:valueTo="0"
+                android:duration="440" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator"/>
+        </aapt:attr>
+    </target>
+    <target android:name="star">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="rotation" android:valueFrom="-135" android:valueTo="0"
+                android:duration="550" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator"/>
+        </aapt:attr>
+    </target>
+</animated-vector>

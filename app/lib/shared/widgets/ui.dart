@@ -3,17 +3,35 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/poligram_theme.dart';
 
 class Brand extends StatelessWidget {
-  const Brand({this.width = 152, super.key});
+  const Brand({
+    this.width = 152,
+    this.symbol = false,
+    this.bright,
+    this.legacy = false,
+    super.key,
+  });
   final double width;
-
+  final bool symbol, legacy;
+  final bool? bright;
   @override
-  Widget build(BuildContext context) => Image.asset(
-    Theme.of(context).brightness == Brightness.dark
-        ? 'assets/brand/wordmark-white.png'
-        : 'assets/brand/wordmark-blue.png',
-    width: width,
-    semanticLabel: 'Poligram',
-  );
+  Widget build(BuildContext context) {
+    final lightInk = bright ?? Theme.of(context).brightness == Brightness.dark;
+    final tone = lightInk ? 'white' : 'blue';
+    final asset = legacy
+        ? (symbol ? 'monogram' : 'wordmark-$tone')
+        : 'orbit/${symbol ? 'mark' : 'logo'}-$tone';
+    return Image.asset(
+      'assets/brand/$asset.png',
+      width: width,
+      height: legacy
+          ? null
+          : symbol
+          ? width
+          : width * 132 / 566,
+      semanticLabel: 'Poligram',
+      fit: BoxFit.contain,
+    );
+  }
 }
 
 class FeatureState extends StatelessWidget {

@@ -8,6 +8,8 @@ erDiagram
   PROFILES ||--|| PROFILE_SETTINGS : configura
   ACADEMIC_UNITS ||--o{ CAREERS : agrupa
   CAREERS ||--o{ PROFILES : identifica
+  CAREERS ||--o{ CAREER_INTERESTS : sugiere
+  INTERESTS ||--o{ CAREER_INTERESTS : ordena
   PROFILES ||--o{ USER_INTERESTS : elige
   INTERESTS ||--o{ USER_INTERESTS : clasifica
   PROFILES ||--o{ FRIENDSHIPS : solicita_o_recibe
@@ -43,7 +45,7 @@ erDiagram
 | Dominio | Entidades y campos principales | Estados y visibilidad |
 | --- | --- | --- |
 | Identidad | `profiles(id, display_name, nickname, career_id, semester, avatar_path, cover_path, status, onboarding_completed_at)`, `profile_settings(user_id, discoverable)` | `active` o `suspended`. Borrador propio verificable, perfil social para miembros activos. El correo permanece en Auth |
-| Catálogo | `academic_units(id, code, name)`, `careers(id, unit_id, code, name, modality, admission_2026_b)`, `interests(id, slug, name, category)`, `user_interests(user_id, interest_id)` | Catálogo para cuentas verificadas. Selecciones propias. Modalidad presencial o dual |
+| Catálogo | `academic_units(id, code, name)`, `careers(id, unit_id, code, name, modality, admission_2026_b, level_count, previous_level_count)`, `career_interests(career_id, interest_id, weight)`, `interests(id, slug, name, category)`, `user_interests(user_id, interest_id)` | Catálogo para cuentas verificadas. Selecciones propias. Modalidad presencial o dual |
 | Social | `friendships(user_low, user_high, requested_by, status, responded_at)`, `user_blocks(blocker_id, blocked_id)` | `pending`, `accepted`, `rejected`. Un par canónico por amistad y bloqueo dirigido con efecto para ambos sentidos |
 | Feed | `posts(author_id, community_id, event_id, audience, body, published_at, removed_at)`, `post_media`, `post_tags(post_id, interest_id)`, `comments`, `reactions`, `saved_posts` | `institution`, `friends`, `self`, `community`. Retiro con fecha. Los hijos heredan la audiencia del post. Los guardados son privados |
 | Encuestas | `polls(post_id, question, closes_at)`, `poll_options(poll_id, label, position)`, `poll_votes(poll_id, user_id, option_id)` | Voto propio ligado a opción de la misma encuesta y uno por usuario |
@@ -53,6 +55,18 @@ erDiagram
 | Avisos y moderación | `notifications(user_id, actor_id, kind, read_at)`, `reports(reporter_id, …, status)`, `moderation_actions(report_id, moderator_id, action, reason)` | Avisos propios con destino autorizado. Un objetivo por reporte. Acciones de moderación reservadas |
 
 Los metadatos multimedia registran contenedor por dominio, ruta única, MIME y bytes. Las tablas de perfiles representan las rutas de avatar y portada. La lectura del objeto sigue las políticas de su entidad. Los RPC usan un `search_path` vacío y reutilizan las funciones de permisos.
+
+## Disponibilidad del nickname
+
+La migración `20261212210903_nickname_availability.sql` añade una consulta booleana sobre la clave única `profiles.nickname`. El RPC público es invocador. El auxiliar privado con privilegios y `search_path` vacío exige `private.is_verified()`, identifica al usuario mediante `auth.uid()` y no devuelve datos de otros perfiles. Solo `authenticated` recibe ejecución. No cambia la visibilidad de filas de perfiles.
+
+## Nivel referencial opcional
+
+La migración `20261212234910_optional_academic_level.sql` permite finalizar con nivel nulo. La migración `20261213042000_academic_catalog.sql` reserva el cero para Nivelación. Un disparador valida el nivel al insertar o cambiar la carrera o el nivel. El límite viene de la malla vigente o de la anterior documentada. Se conservan los pares históricos sin cambios. La carrera sigue siendo obligatoria y determina la unidad. Ninguno de los dos rankings filtra ni puntúa por nivel.
+
+## Sugerencias académicas
+
+La clave compuesta de `career_interests` evita duplicados. RLS permite solo lectura a cuentas autenticadas y verificadas. La asociación asigna a un interés un peso de 1 a 100 dentro de una carrera. Sirve para ordenar el catálogo. Solo `user_interests` proporciona intereses personales a Jaccard.
 
 ## Orden de recomendaciones
 
