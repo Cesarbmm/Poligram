@@ -260,6 +260,8 @@ class PostDetailScreen extends ConsumerWidget {
                 )
               : ListView(
                   padding: const EdgeInsets.all(Space.lg),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   children: [PostCard(post)],
                 ),
         ),

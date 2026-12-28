@@ -41,6 +41,19 @@ class Campus extends Reader {
     (id: 'club', name: 'Club de lectura'),
   ];
 
+  @override
+  Future<void> interact(String id, PostAction action, String value) async {
+    if (action == PostAction.comment) {
+      replies.add((
+        author: 'Estudiante',
+        text: value,
+        createdAt: DateTime.utc(2026, 12, 15),
+      ));
+    } else {
+      await super.interact(id, action, value);
+    }
+  }
+
   final posts = [
     FeedPost(
       id: 'uno',
@@ -210,6 +223,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('integrales'), findsOneWidget);
       await capture(tester, 'detalle-${mode.name}');
+      await tester.enterText(find.byType(TextField).first, 'Cuenten conmigo');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Enviar comentario'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cuenten conmigo'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        isEmpty,
+      );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(NavigationDestination, 'Crear'));
