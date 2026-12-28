@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:poligram/app/theme/appearance.dart';
+import 'package:poligram/app/theme/poligram_theme.dart';
 import 'package:poligram/features/auth/domain/repositories/account_repository.dart';
 import 'package:poligram/features/auth/presentation/providers/account.dart';
 import 'package:poligram/features/communities/domain/repositories/community_repository.dart';
@@ -212,16 +213,93 @@ void main() {
     expect(find.text('Nueva propuesta'), findsOneWidget);
     expect(find.text('Publicación'), findsOneWidget);
   });
+  test('contraste de texto normal de M2 en ambas superficies', () {
+    for (final brightness in Brightness.values) {
+      final theme = poligramTheme(brightness);
+      final c = theme.colorScheme;
+      for (final (ink, surface) in [
+        for (final bg in [theme.scaffoldBackgroundColor, c.surface]) ...[
+          (c.onSurface, bg),
+          (c.onSurfaceVariant, bg),
+          (c.primary, bg),
+          (c.error, bg),
+        ],
+        (c.onPrimary, c.primary),
+        (c.onPrimaryContainer, c.primaryContainer),
+      ]) {
+        final a = ink.computeLuminance() + .05;
+        final b = surface.computeLuminance() + .05;
+        expect(
+          a > b ? a / b : b / a,
+          greaterThanOrEqualTo(4.5),
+          reason: '$ink en $surface',
+        );
+      }
+    }
+  });
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    for (final scale in [1.5, 2.0]) {
+      testWidgets('320 × 568, teclado y texto $scale en ${mode.name}', (
+        t,
+      ) async {
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(320, 568);
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.view.reset);
+        addTearDown(t.platformDispatcher.clearAllTestValues);
+        await showCampus(t, mode, Campus());
+        final body = find.textContaining('estudiar cálculo').first;
+        await t.ensureVisible(body);
+        await t.pumpAndSettle();
+        await t.tap(body);
+        await t.pumpAndSettle();
+        expect(find.text('Publicación'), findsOneWidget);
+        Future<void> type() async {
+          final field = find.byType(TextField).first;
+          await t.ensureVisible(field);
+          await t.pumpAndSettle();
+          t.view.viewInsets = const FakeViewPadding(bottom: 250);
+          await t.enterText(field, 'Grupo de estudio');
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+          t.view.resetViewInsets();
+          await t.pumpAndSettle();
+        }
+
+        await type();
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        await t.tap(find.byIcon(Icons.add_box_outlined));
+        await t.pumpAndSettle();
+        await type();
+        await t.scrollUntilVisible(
+          find.text('Publicar'),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await t.pumpAndSettle();
+        expect(
+          t.getSize(find.byType(FilledButton).last).height,
+          greaterThanOrEqualTo(48),
+        );
+        expect(t.takeException(), isNull);
+      });
+    }
+  }
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('Inicio, detalle y crear en ${mode.name}', (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await showCampus(tester, mode, Campus());
       expect(find.text('Ana Torres'), findsWidgets);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await capture(tester, 'inicio-${mode.name}');
       await tester.tap(find.textContaining('estudiar cálculo').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('integrales'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await capture(tester, 'detalle-${mode.name}');
       await tester.enterText(find.byType(TextField).first, 'Cuenten conmigo');
       await tester.pumpAndSettle();
@@ -242,6 +320,7 @@ void main() {
       );
       tester.testTextInput.hide();
       await tester.pumpAndSettle();
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await capture(tester, 'crear-${mode.name}');
     });
   }
