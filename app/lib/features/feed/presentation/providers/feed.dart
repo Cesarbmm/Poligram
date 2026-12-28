@@ -27,6 +27,11 @@ final memberships = FutureProvider.autoDispose((ref) {
   return ref.watch(feedRepository).memberships();
 });
 
+final shareableListings = FutureProvider.autoDispose((ref) {
+  ref.watch(account.select((a) => a.value?.profile?.id));
+  return ref.watch(feedRepository).shareableListings();
+});
+
 class Publisher extends Notifier<bool> {
   @override
   bool build() => false;

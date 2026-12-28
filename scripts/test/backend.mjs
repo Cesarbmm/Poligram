@@ -302,6 +302,20 @@ export async function verifyStack(stack) {
   await denyVote(outsider,first.id,privatePoll);
   assert.equal(await pollFor(outsider,privatePoll),null);
   await denyPublish({...pollDraft,poll:{hours:24,options:['Igual','igual']}});
+  const listings = await json(status, '/rest/v1/marketplace_listings?select=id,title,price_cents&status=eq.available', {token:player.access_token});
+  assert.ok(listings.length > 0);
+  const listing = listings[0];
+  const sharedListing = await publish({body:'Artículo compartido',audience:'institution',listing_id:listing.id});
+  const [listingPost] = await rpc(status,'feed_page',player,{target_post:sharedListing});
+  assert.equal(listingPost.listing.id,listing.id);
+  assert.equal(listingPost.listing.title,listing.title);
+  assert.equal(listingPost.listing.price_cents,listing.price_cents);
+  const privateListing = await publish({body:'Artículo compartido',audience:'self',listing_id:listing.id});
+  assert.deepEqual(await rpc(status,'feed_page',outsider,{target_post:privateListing}),[]);
+  assert.deepEqual(await json(status,'/rest/v1/post_listing_refs?post_id=eq.'+privateListing,{token:outsider.access_token}),[]);
+  assert.equal((await request(status,'/rest/v1/post_listing_refs',as(player,{post_id:published,listing_id:listing.id}))).ok,false);
+  await denyPublish({body:'Artículo compartido',audience:'institution',listing_id:randomUUID()});
+
   const clients = [player, friend, outsider].map((session) => realtime(status, session, conversationId));
   try {
     await Promise.all(clients.map((client) => client.ready));

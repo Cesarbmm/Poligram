@@ -59,7 +59,12 @@ class SupabaseFeed implements FeedRepository {
         'publish_post',
         params: {
           'draft': {
-            'body': draft.body.trim().isEmpty ? 'Foto' : draft.body.trim(),
+            'body': draft.body.trim().isNotEmpty
+                ? draft.body.trim()
+                : draft.listingId != null
+                ? 'Artículo compartido'
+                : 'Foto',
+            'listing_id': ?draft.listingId,
             'photo': ?path,
             if (draft.poll case final poll?)
               'poll': {'options': poll.options, 'hours': poll.hours},
@@ -149,6 +154,26 @@ class SupabaseFeed implements FeedRepository {
     );
   }
 
+  static ListingSummary decodeListing(Map row) => (
+    id: row['id'] as String,
+    communityId: row['community_id'] as String,
+    title: row['title'] as String,
+    priceCents: row['price_cents'] as int,
+    status: ListingStatus.values.byName(row['status']),
+  );
+
+  @override
+  Future<List<ListingSummary>> shareableListings() async {
+    final rows = await _client
+        .from('marketplace_listings')
+        .select('id,community_id,title,price_cents,status')
+        .inFilter('status', ['available', 'reserved'])
+        .order('created_at', ascending: false)
+        .order('id')
+        .limit(50);
+    return rows.map(decodeListing).toList(growable: false);
+  }
+
   static FeedPost decode(Map<String, dynamic> row) {
     final event = row['event'] as Map?;
     return FeedPost(
@@ -162,6 +187,7 @@ class SupabaseFeed implements FeedRepository {
       tags: List<String>.unmodifiable(row['tags'] as List),
       eventId: row['event_id'],
       photoPath: row['photo_path'],
+      listing: row['listing'] == null ? null : decodeListing(row['listing']),
       event: event == null
           ? null
           : (

@@ -31,6 +31,7 @@ class FeedPost {
     this.eventId,
     this.photoPath,
     this.event,
+    this.listing,
     this.snapshot,
     this.audience = Audience.institution,
     this.tags = const [],
@@ -45,6 +46,7 @@ class FeedPost {
   final List<String> tags;
   final String? eventId;
   final CommunityEvent? event;
+  final ListingSummary? listing;
   final String? photoPath;
 }
 
@@ -125,12 +127,14 @@ class Draft {
     this.communityId,
     this.photo,
     this.poll,
+    this.listingId,
   }) : tags = Set.unmodifiable(tags);
   final String body;
   final Audience audience;
   final String? communityId;
   final PostPhoto? photo;
   final PollDraft? poll;
+  final String? listingId;
   final Set<String> tags;
 
   String? get error {
@@ -138,7 +142,7 @@ class Draft {
       return 'Escribe la pregunta de la encuesta.';
     }
     if (poll?.error case final message?) return message;
-    if ((body.trim().isEmpty && photo == null) ||
+    if ((body.trim().isEmpty && photo == null && listingId == null) ||
         body.trim().runes.length > 5000) {
       return 'Escribe entre 1 y 5000 caracteres.';
     }
@@ -182,6 +186,7 @@ abstract interface class FeedRepository {
   Future<void> interact(String id, PostAction action, String value);
   Future<PostPhoto?> choosePhoto();
   Future<List<CommunityChoice>> memberships();
+  Future<List<ListingSummary>> shareableListings();
   Future<String> publish(Draft draft);
   Future<List<FeedPost>> rankedFeed({
     int limit = 20,

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:poligram/features/auth/presentation/providers/account.dart';
+import 'package:poligram/features/communities/domain/repositories/community_repository.dart';
 import 'package:poligram/features/feed/data/repositories/supabase_feed.dart';
 import 'package:poligram/features/feed/domain/repositories/feed_repository.dart';
 import 'package:poligram/features/feed/presentation/providers/feed.dart';
@@ -30,6 +31,16 @@ class Reader implements FeedRepository {
           : null,
     );
   }
+
+  static const sampleListing = (
+    id: 'book',
+    communityId: 'market',
+    title: 'Libro de cálculo',
+    priceCents: 425,
+    status: ListingStatus.available,
+  );
+  @override
+  Future<List<ListingSummary>> shareableListings() async => [sampleListing];
 
   PostPhoto? picked;
   @override
@@ -212,6 +223,68 @@ void main() {
     expect(find.text('Tu voto está registrado.'), findsOneWidget);
     expect(find.byType(OutlinedButton), findsNothing);
   });
+  test(
+    'el artículo usa el contrato compartido y permite publicar sin texto',
+    () {
+      final row = SupabaseFeed.decode({
+        'id': '1',
+        'author_id': 'a',
+        'author_name': 'Ana',
+        'body': 'Artículo compartido',
+        'published_at': '2026-12-01T01:00:00Z',
+        'audience': 'institution',
+        'tags': [],
+        'listing': {
+          'id': 'book',
+          'community_id': 'market',
+          'title': 'Libro de cálculo',
+          'price_cents': 425,
+          'status': 'available',
+        },
+      });
+      expect(row.listing, Reader.sampleListing);
+      expect(Draft('', Audience.self, {}, listingId: 'book').error, isNull);
+    },
+  );
+
+  testWidgets('vincula un artículo y conserva referencia si falla el envío', (
+    tester,
+  ) async {
+    final repo = Reader();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          feedRepository.overrideWithValue(repo),
+          accountRepository.overrideWithValue(TestAccounts(null)),
+        ],
+        child: const MaterialApp(home: Scaffold(body: CreateScreen())),
+      ),
+    );
+    final link = find.text('Vincular artículo');
+    await tester.scrollUntilVisible(
+      link,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(find.text('Libro de cálculo'), findsOneWidget);
+    await tester.tap(find.text('Libro de cálculo'));
+    await tester.pumpAndSettle();
+    final publish = find.text('Publicar');
+    await tester.scrollUntilVisible(
+      publish,
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(publish);
+    await tester.pumpAndSettle();
+    expect(repo.sent?.listingId, 'book');
+    expect(find.text('Quitar artículo'), findsOneWidget);
+  });
+
   setUpAll(tz.initializeTimeZones);
   test('separar audiencia y etiquetas', () {
     final post = SupabaseFeed.decode({

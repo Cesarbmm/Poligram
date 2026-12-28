@@ -9,6 +9,7 @@ import '../../domain/repositories/feed_repository.dart';
 import '../providers/feed.dart';
 import 'activity.dart';
 import 'feed_surface.dart';
+import 'listing_card.dart';
 
 class FeedScreen extends ConsumerWidget {
   const FeedScreen({super.key});
@@ -464,6 +465,13 @@ class PostCard extends ConsumerWidget {
                 icon: const Icon(Icons.event_outlined),
                 label: const Text('Ver evento'),
               ),
+            if (post.listing case final listing?) ...[
+              const SizedBox(height: Space.md),
+              ListingCard(
+                listing,
+                onTap: () => context.push('/marketplace/${listing.id}'),
+              ),
+            ],
             const SizedBox(height: Space.sm),
             ActivityBar(
               post.id,

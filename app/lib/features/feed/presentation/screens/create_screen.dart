@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme/poligram_theme.dart';
 import '../../../auth/presentation/providers/account.dart';
+import '../../../communities/domain/repositories/community_repository.dart';
 import '../../domain/repositories/feed_repository.dart';
 import '../../../../shared/widgets/ui.dart';
 import '../providers/feed.dart';
 import 'feed_surface.dart';
+import 'listing_card.dart';
 
 class CreateScreen extends ConsumerStatefulWidget {
   const CreateScreen({super.key});
@@ -21,6 +23,62 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   String? community;
   final tags = <String>{};
   PostPhoto? photo;
+  ListingSummary? listing;
+
+  Future<void> chooseListing() async {
+    final chosen = await showDialog<ListingSummary>(
+      context: context,
+      builder: (context) => Consumer(
+        builder: (context, ref, _) {
+          return AlertDialog(
+            title: const Text('Vincular artículo'),
+            scrollable: true,
+            content: SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.35,
+              width: 360,
+              child: ref
+                  .watch(shareableListings)
+                  .when(
+                    loading: () => const LinearProgressIndicator(
+                      semanticsLabel: 'Cargando artículos',
+                    ),
+                    error: (_, _) => TextButton(
+                      onPressed: () => ref.invalidate(shareableListings),
+                      child: const Text('Volver a consultar artículos'),
+                    ),
+                    data: (items) => items.isEmpty
+                        ? const Text('No hay artículos disponibles.')
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: items.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: Space.sm),
+                            itemBuilder: (_, index) => ListingCard(
+                              items[index],
+                              onTap: () =>
+                                  Navigator.of(context).pop(items[index]),
+                            ),
+                          ),
+                  ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancelar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (mounted && chosen != null) {
+      setState(() {
+        listing = chosen;
+        error = null;
+      });
+    }
+  }
+
   List<TextEditingController>? options;
   int durationHours = 24;
   void clearPoll() {
@@ -66,6 +124,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       tags,
       communityId: community,
       photo: photo,
+      listingId: listing?.id,
       poll: options == null
           ? null
           : PollDraft(options!.map((c) => c.text).toList(), durationHours),
@@ -78,6 +137,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       setState(() {
         body.clear();
         photo = null;
+        listing = null;
         clearPoll();
         audience = Audience.institution;
         community = null;
@@ -365,6 +425,19 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
                     child: const Text('Quitar encuesta'),
                   ),
                 ],
+                if (listing case final item?) ...[
+                  ListingCard(item),
+                  TextButton.icon(
+                    onPressed: () => setState(() => listing = null),
+                    icon: const Icon(Icons.close_rounded),
+                    label: const Text('Quitar artículo'),
+                  ),
+                ] else
+                  TextButton.icon(
+                    onPressed: sending ? null : chooseListing,
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: const Text('Vincular artículo'),
+                  ),
                 if (error != null) InlineError(error!),
                 const SizedBox(height: Space.md),
                 FilledButton(

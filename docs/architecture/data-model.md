@@ -33,6 +33,8 @@ erDiagram
   EVENTS o|--o| POSTS : anuncia
   COMMUNITIES ||--o{ MARKETPLACE_LISTINGS : aloja
   MARKETPLACE_LISTINGS ||--o{ LISTING_MEDIA : adjunta
+  POSTS ||--o| POST_LISTING_REFS : comparte
+  MARKETPLACE_LISTINGS ||--o{ POST_LISTING_REFS : referencia
   CONVERSATIONS ||--o{ CONVERSATION_MEMBERS : admite
   PROFILES ||--o{ CONVERSATION_MEMBERS : participa
   CONVERSATION_MEMBERS ||--o{ MESSAGES : envía
@@ -47,7 +49,7 @@ erDiagram
 | Identidad | `profiles(id, display_name, nickname, career_id, semester, avatar_path, cover_path, status, onboarding_completed_at)`, `profile_settings(user_id, discoverable)` | `active` o `suspended`. Borrador propio verificable, perfil social para miembros activos. El correo permanece en Auth |
 | Catálogo | `academic_units(id, code, name)`, `careers(id, unit_id, code, name, modality, admission_2026_b, level_count, previous_level_count)`, `career_interests(career_id, interest_id, weight)`, `interests(id, slug, name, category)`, `user_interests(user_id, interest_id)` | Catálogo para cuentas verificadas. Selecciones propias. Modalidad presencial o dual |
 | Social | `friendships(user_low, user_high, requested_by, status, responded_at)`, `user_blocks(blocker_id, blocked_id)` | `pending`, `accepted`, `rejected`. Un par canónico por amistad y bloqueo dirigido con efecto para ambos sentidos |
-| Feed | `posts(author_id, community_id, event_id, audience, body, published_at, removed_at)`, `post_media`, `post_tags(post_id, interest_id)`, `comments`, `reactions`, `saved_posts` | `institution`, `friends`, `self`, `community`. Retiro con fecha. Los hijos heredan la audiencia del post. Los guardados son privados |
+| Feed | `posts(author_id, community_id, event_id, audience, body, published_at, removed_at)`, `post_media`, `post_tags(post_id, interest_id)`, `comments`, `reactions`, `saved_posts` | `institution`, `friends`, `self`, `community`. Retiro con fecha. Los hijos heredan la audiencia del post. Los guardados son privados. `post_listing_refs` exige además visibilidad del artículo y no copia sus datos |
 | Encuestas | `polls(post_id, question, closes_at)`, `poll_options(poll_id, label, position)`, `poll_votes(poll_id, user_id, option_id)` | Voto propio ligado a opción de la misma encuesta y uno por usuario |
 | Comunidades y eventos | `communities(owner_id, slug, kind, visibility)`, `community_members(community_id, user_id, role)`, `events(community_id, organizer_id, starts_at, ends_at, capacity, status)`, `event_participants`, `event_media` | Roles `owner`, `moderator`, `member`. Audiencia institucional o miembros. Eventos `scheduled`, `completed`, `cancelled` |
 | Marketplace | `marketplace_listings(community_id, seller_id, title, description, price_cents, currency, status)`, `listing_media` | `available`, `reserved`, `sold`, `withdrawn`. USD. Hereda el acceso a su comunidad |
