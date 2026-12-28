@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/theme/poligram_theme.dart';
 import '../../../auth/presentation/providers/account.dart';
 import '../../domain/repositories/feed_repository.dart';
+import '../../../../shared/widgets/ui.dart';
 import '../providers/feed.dart';
+import 'feed_surface.dart';
 
 class CreateScreen extends ConsumerStatefulWidget {
   const CreateScreen({super.key});
@@ -27,6 +29,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   }
 
   Future<void> submit() async {
+    FocusScope.of(context).unfocus();
     final draft = Draft(body.text, audience, tags, communityId: community);
     setState(() => error = draft.error);
     if (error != null) return;
@@ -54,111 +57,260 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   @override
   Widget build(BuildContext context) {
     final sending = ref.watch(publisher);
-    final theme = Theme.of(context);
-    return AbsorbPointer(
-      absorbing: sending,
-      child: ListView(
-        padding: const EdgeInsets.all(Space.lg),
-        children: [
-          Text('Creación de publicaciones', style: theme.textTheme.titleLarge),
-          const SizedBox(height: Space.lg),
-          TextField(
-            controller: body,
-            maxLength: 5000,
-            minLines: 3,
-            maxLines: 7,
-            readOnly: sending,
-            decoration: const InputDecoration(
-              labelText: '¿Qué quieres compartir?',
-              alignLabelWithHint: true,
-            ),
-          ),
-          Text(
-            '¿Quién puede ver la publicación?',
-            style: theme.textTheme.titleMedium,
-          ),
-          Wrap(
-            spacing: Space.sm,
-            children: [
-              for (final option in Audience.values)
-                ChoiceChip(
-                  label: Text(option.label),
-                  selected: audience == option,
-                  onSelected: (_) => setState(() {
-                    audience = option;
-                    community = null;
-                  }),
+    return FeedSurface(
+      child: Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          final c = theme.colorScheme;
+          return AbsorbPointer(
+            absorbing: sending,
+            child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                Space.sm,
+                Space.lg,
+                Space.xl,
+              ),
+              children: [
+                Text(
+                  'Creación de publicaciones',
+                  style: theme.textTheme.titleLarge,
                 ),
-            ],
-          ),
-          if (audience == Audience.community)
-            ref
-                .watch(memberships)
-                .when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (_, _) => TextButton(
-                    onPressed: () => ref.invalidate(memberships),
-                    child: const Text('Volver a consultar comunidades'),
+                const SizedBox(height: Space.lg),
+                TextField(
+                  controller: body,
+                  maxLength: 5000,
+                  minLines: 4,
+                  maxLines: 8,
+                  readOnly: sending,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: theme.textTheme.bodyLarge,
+                  decoration: const InputDecoration(
+                    hintText: '¿Qué quieres compartir con la EPN?',
+                    hintMaxLines: 3,
+                    contentPadding: EdgeInsets.all(Space.lg),
                   ),
-                  data: (items) => items.isEmpty
-                      ? const Text('Aún no perteneces a una comunidad.')
-                      : Wrap(
+                ),
+                const SizedBox(height: Space.sm),
+                Text('¿Quién puede verla?', style: theme.textTheme.titleMedium),
+                const SizedBox(height: Space.sm),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final wide =
+                        box.maxWidth >=
+                        332 * MediaQuery.textScalerOf(context).scale(14) / 14;
+                    return Wrap(
+                      spacing: Space.sm,
+                      runSpacing: Space.xs,
+                      children: [
+                        for (final option in Audience.values)
+                          SizedBox(
+                            width: wide
+                                ? (box.maxWidth - Space.sm) / 2
+                                : box.maxWidth,
+                            child: _Choice(
+                              label: option.label,
+                              icon: audienceIcon(option),
+                              selected: option == audience,
+                              onTap: () {
+                                if (option == audience) return;
+                                setState(() {
+                                  audience = option;
+                                  community = null;
+                                  error = null;
+                                });
+                              },
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                if (audience == Audience.community) ...[
+                  const SizedBox(height: Space.md),
+                  ref
+                      .watch(memberships)
+                      .when(
+                        loading: () => const LinearProgressIndicator(
+                          semanticsLabel: 'Cargando comunidades',
+                        ),
+                        error: (_, _) => TextButton(
+                          onPressed: () => ref.invalidate(memberships),
+                          child: const Text('Volver a consultar comunidades'),
+                        ),
+                        data: (items) => items.isEmpty
+                            ? const Text('Aún no perteneces a una comunidad.')
+                            : Wrap(
+                                spacing: Space.sm,
+                                children: [
+                                  for (final item in items)
+                                    _Choice(
+                                      label: item.name,
+                                      selected: community == item.id,
+                                      onTap: () => setState(() {
+                                        community = item.id;
+                                        error = null;
+                                      }),
+                                    ),
+                                ],
+                              ),
+                      ),
+                ],
+                const SizedBox(height: Space.md),
+                Semantics(
+                  expanded: showTags,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => showTags = !showTags),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Row(
+                        children: [
+                          Icon(Icons.tag_rounded, color: c.primary),
+                          const SizedBox(width: Space.sm),
+                          Expanded(
+                            child: Text(
+                              tags.isEmpty
+                                  ? 'Etiquetas de interés'
+                                  : 'Etiquetas de interés (${tags.length})',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          AnimatedRotation(
+                            turns: showTags ? 0.5 : 0,
+                            duration: feedMotion(context),
+                            child: const Icon(Icons.expand_more_rounded),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (showTags) ...[
+                  Text(
+                    'Elige temas para recomendar tu publicación. La audiencia se mantiene.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  ref
+                      .watch(interests)
+                      .when(
+                        loading: () => const LinearProgressIndicator(
+                          semanticsLabel: 'Cargando intereses',
+                        ),
+                        error: (_, _) => TextButton(
+                          onPressed: () => ref.invalidate(interests),
+                          child: const Text('Volver a cargar etiquetas'),
+                        ),
+                        data: (items) => Wrap(
                           spacing: Space.sm,
                           children: [
                             for (final item in items)
-                              ChoiceChip(
-                                label: Text(item.name),
-                                selected: community == item.id,
-                                onSelected: (_) =>
-                                    setState(() => community = item.id),
+                              _Choice(
+                                label: item.name,
+                                selected: tags.contains(item.id),
+                                onTap: () => setState(() {
+                                  if (!tags.remove(item.id)) tags.add(item.id);
+                                }),
                               ),
                           ],
                         ),
+                      ),
+                ],
+                if (error != null) InlineError(error!),
+                const SizedBox(height: Space.md),
+                FilledButton(
+                  onPressed: sending ? null : submit,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Space.md),
+                    child: Text(
+                      sending ? 'Publicando…' : 'Publicar',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
-          TextButton.icon(
-            onPressed: () => setState(() => showTags = !showTags),
-            icon: const Icon(Icons.tag),
-            label: Text('Etiquetas de interés (${tags.length})'),
-          ),
-          if (showTags) ...[
-            const Text(
-              'Ayudan a recomendar tu publicación sin cambiar quién puede verla.',
+                if (sending)
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Enviando publicación',
+                  ),
+              ],
             ),
-            ref
-                .watch(interests)
-                .when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (_, _) => TextButton(
-                    onPressed: () => ref.invalidate(interests),
-                    child: const Text('Volver a cargar etiquetas'),
-                  ),
-                  data: (items) => Wrap(
-                    spacing: Space.sm,
-                    children: [
-                      for (final item in items)
-                        FilterChip(
-                          label: Text(item.name),
-                          selected: tags.contains(item.id),
-                          onSelected: (selected) => setState(() {
-                            if (selected) {
-                              tags.add(item.id);
-                            } else {
-                              tags.remove(item.id);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Choice extends StatelessWidget {
+  const _Choice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final ink = selected ? c.onPrimary : c.onSurface;
+    final radius = BorderRadius.circular(icon == null ? 24 : 14);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.xs),
+            child: AnimatedContainer(
+              duration: feedMotion(context),
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: Space.sm,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? c.primary : c.surface,
+                borderRadius: radius,
+                border: Border.all(
+                  color: selected ? c.primary : c.outlineVariant,
                 ),
-          ],
-          if (error != null)
-            Text(error!, style: TextStyle(color: theme.colorScheme.error)),
-          const SizedBox(height: Space.md),
-          FilledButton(
-            onPressed: sending ? null : submit,
-            child: Text(sending ? 'Publicando…' : 'Publicar'),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSwitcher(
+                    duration: feedMotion(context),
+                    child: Icon(
+                      selected
+                          ? Icons.check_rounded
+                          : icon ?? Icons.add_rounded,
+                      key: ValueKey(selected),
+                      color: selected ? ink : c.primary,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.labelLarge?.copyWith(color: ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       ),
     );
   }

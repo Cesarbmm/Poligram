@@ -19,6 +19,28 @@ import 'navigation_test.dart' show TestAccounts;
 import 'm2_feed_test.dart' show Reader;
 
 class Campus extends Reader {
+  @override
+  Future<String> publish(Draft draft) async {
+    sent = draft;
+    posts.insert(
+      0,
+      FeedPost(
+        id: 'nuevo',
+        authorId: 'self',
+        author: 'Estudiante',
+        body: draft.body,
+        publishedAt: DateTime.utc(2026, 12, 15),
+        audience: draft.audience,
+      ),
+    );
+    return 'nuevo';
+  }
+
+  @override
+  Future<List<CommunityChoice>> memberships() async => [
+    (id: 'club', name: 'Club de lectura'),
+  ];
+
   final posts = [
     FeedPost(
       id: 'uno',
@@ -148,6 +170,34 @@ void main() {
     ]) {
       await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
     }
+  });
+  testWidgets('publicar con temas conserva la audiencia y abre el detalle', (
+    tester,
+  ) async {
+    final repo = Campus();
+    await showCampus(tester, ThemeMode.light, repo);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Crear'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Nueva propuesta');
+    Future<void> choose(String label) async {
+      final item = find.text(label).first;
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Comunidad');
+    await choose('Club de lectura');
+    await choose('Solo amigos');
+    await choose('Etiquetas de interés');
+    await choose('Música');
+    await choose('Publicar');
+    expect(repo.sent?.tags, {'3'});
+    expect(repo.sent?.audience, Audience.friends);
+    expect(repo.sent?.communityId, isNull);
+    expect(find.text('Nueva propuesta'), findsOneWidget);
+    expect(find.text('Publicación'), findsOneWidget);
   });
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('Inicio, detalle y crear en ${mode.name}', (tester) async {
