@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../communities/domain/repositories/community_repository.dart';
@@ -23,19 +26,63 @@ class SupabaseFeed implements FeedRepository {
   }
 
   @override
+  Future<PostPhoto?> choosePhoto() async {
+    final bytes = await const MethodChannel('poligram/post_photo')
+        .invokeMethod<Uint8List>('choose');
+    return bytes == null ? null : PostPhoto(bytes);
+  }
+
+  String _newId() {
+    final random = Random.secure();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAllMapped(
+      RegExp('[xy]'),
+      (match) => (match[0] == 'x' ? random.nextInt(16) : 8 + random.nextInt(4))
+          .toRadixString(16),
+    );
+  }
+
+  @override
   Future<String> publish(Draft draft) async {
     if (draft.error != null) throw ArgumentError(draft.error);
-    return _client.rpc<String>(
-      'publish_post',
-      params: {
-        'draft': {
-          'body': draft.body.trim(),
-          'audience': draft.audience.name,
-          'community_id': draft.communityId,
-          'tags': draft.tags.toList(),
+    final bucket = _client.storage.from('post-media');
+    String? path;
+    try {
+      if (draft.photo case final photo?) {
+        path = '${_newId()}/${_client.auth.currentUser!.id}.${photo.extension}';
+        await bucket.uploadBinary(
+          path,
+          photo.bytes,
+          fileOptions: FileOptions(contentType: photo.mime),
+        );
+      }
+      return await _client.rpc<String>(
+        'publish_post',
+        params: {
+          'draft': {
+            'body': draft.body.trim().isNotEmpty
+                ? draft.body.trim()
+                : draft.listingId != null
+                ? 'Artículo compartido'
+                : 'Foto',
+            'listing_id': ?draft.listingId,
+            'photo': ?path,
+            if (draft.poll case final poll?)
+              'poll': {'options': poll.options, 'hours': poll.hours},
+            'audience': draft.audience.name,
+            'community_id': draft.communityId,
+            'tags': draft.tags.toList(),
+          },
         },
-      },
-    );
+      );
+    } catch (_) {
+      if (path != null) {
+        // Storage only allows cleanup of the viewer's unattached uploads.
+        try {
+          await bucket.remove([path]);
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -48,7 +95,28 @@ class SupabaseFeed implements FeedRepository {
       comments: row['comments'],
       reactions: row['reactions'],
       saved: row['saved'],
+      poll: decodePoll(row['poll'] as Map?),
       mine: row['mine'] == null ? null : Reaction.values.byName(row['mine']),
+    );
+  }
+
+  static PostPoll? decodePoll(Map? row) {
+    if (row == null) return null;
+    return PostPoll(
+      question: row['question'],
+      closed: row['closed'],
+      mine: row['mine'],
+      closesAt: row['closes_at'] == null
+          ? null
+          : DateTime.parse(row['closes_at']).toUtc(),
+      options: List<PollOption>.unmodifiable([
+        for (final o in row['options'] as List)
+          (
+            id: o['id'] as String,
+            label: o['label'] as String,
+            votes: o['votes'] as int,
+          ),
+      ]),
     );
   }
 
@@ -73,10 +141,37 @@ class SupabaseFeed implements FeedRepository {
 
   @override
   Future<void> interact(String id, PostAction action, String value) async {
+    if (action == PostAction.vote) {
+      await _client.rpc(
+        'vote_post_poll',
+        params: {'target_id': id, 'option_value': value},
+      );
+      return;
+    }
     await _client.rpc(
       'interact_post',
       params: {'target_id': id, 'action': action.name, 'value': value},
     );
+  }
+
+  static ListingSummary decodeListing(Map row) => (
+    id: row['id'] as String,
+    communityId: row['community_id'] as String,
+    title: row['title'] as String,
+    priceCents: row['price_cents'] as int,
+    status: ListingStatus.values.byName(row['status']),
+  );
+
+  @override
+  Future<List<ListingSummary>> shareableListings() async {
+    final rows = await _client
+        .from('marketplace_listings')
+        .select('id,community_id,title,price_cents,status')
+        .inFilter('status', ['available', 'reserved'])
+        .order('created_at', ascending: false)
+        .order('id')
+        .limit(50);
+    return rows.map(decodeListing).toList(growable: false);
   }
 
   static FeedPost decode(Map<String, dynamic> row) {
@@ -92,6 +187,7 @@ class SupabaseFeed implements FeedRepository {
       tags: List<String>.unmodifiable(row['tags'] as List),
       eventId: row['event_id'],
       photoPath: row['photo_path'],
+      listing: row['listing'] == null ? null : decodeListing(row['listing']),
       event: event == null
           ? null
           : (

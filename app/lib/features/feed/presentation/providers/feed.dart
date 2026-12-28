@@ -27,9 +27,24 @@ final memberships = FutureProvider.autoDispose((ref) {
   return ref.watch(feedRepository).memberships();
 });
 
+final shareableListings = FutureProvider.autoDispose((ref) {
+  ref.watch(account.select((a) => a.value?.profile?.id));
+  return ref.watch(feedRepository).shareableListings();
+});
+
 class Publisher extends Notifier<bool> {
   @override
   bool build() => false;
+  Future<PostPhoto?> choosePhoto() async {
+    if (state) return null;
+    state = true;
+    try {
+      return await ref.read(feedRepository).choosePhoto();
+    } finally {
+      if (ref.mounted) state = false;
+    }
+  }
+
   Future<String?> send(Draft draft) async {
     if (state || draft.error != null) return null;
     state = true;

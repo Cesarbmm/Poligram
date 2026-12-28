@@ -271,6 +271,51 @@ export async function verifyStack(stack) {
     assert.equal((await request(status, '/rest/v1/rpc/interact_post',
       as(outsider, {target_id: privatePost, action, value: action === 'save' ? 'true' : 'like'}))).ok, false);
   }
+  const photo = randomUUID() + '/' + player.user.id + '.png';
+  const photoUpload = await request(status, '/storage/v1/object/post-media/' + photo, {
+    ...as(player, image), headers: { 'Content-Type': 'image/png' },
+  });
+  assert.ok(photoUpload.ok, await photoUpload.text());
+  assert.equal((await request(status, '/rest/v1/rpc/publish_post', as(outsider,
+    {draft: { body: 'Otra cuenta', audience: 'institution', photo }}))).ok, false);
+  const photoId = await publish({body: 'Foto', audience: 'self', photo});
+  assert.equal((await rpc(status, 'feed_page', player, {target_post: photoId}))[0].photo_path, photo);
+  const download = '/storage/v1/object/authenticated/post-media/' + photo;
+  assert.ok((await request(status, download, {token: player.access_token})).ok);
+  assert.equal((await request(status, download, {token: outsider.access_token})).ok, false);
+
+  const pollDraft={body:'¿Cuándo estudiamos?',audience:'institution',poll:{hours:24,options:['Lunes','Martes']}};
+  const pollPost=await publish(pollDraft);
+  const pollFor = (session,id=pollPost)=>rpc(status,'poll_results',session,{target_id:id});
+  const poll = await pollFor(newcomer);
+  assert.equal(poll.options.length,2);
+  const [first,second]=poll.options;
+  const vote=(session,option,id=pollPost)=>rpc(status,'vote_post_poll',session,{target_id:id,option_value:option});
+  await vote(newcomer,first.id);
+  await vote(newcomer,first.id);
+  assert.equal((await pollFor(newcomer)).mine,first.id);
+  assert.equal((await pollFor(player)).options[0].votes,1);
+  const denyVote=async(session,option,id=pollPost)=>assert.equal((await request(status,'/rest/v1/rpc/vote_post_poll',as(session,{target_id:id,option_value:option}))).ok,false);
+  await denyVote(newcomer,second.id);
+  await denyVote(player,randomUUID());
+  const privatePoll=await publish({...pollDraft,audience:'self'});
+  await denyVote(outsider,first.id,privatePoll);
+  assert.equal(await pollFor(outsider,privatePoll),null);
+  await denyPublish({...pollDraft,poll:{hours:24,options:['Igual','igual']}});
+  const listings = await json(status, '/rest/v1/marketplace_listings?select=id,title,price_cents&status=eq.available', {token:player.access_token});
+  assert.ok(listings.length > 0);
+  const listing = listings[0];
+  const sharedListing = await publish({body:'Artículo compartido',audience:'institution',listing_id:listing.id});
+  const [listingPost] = await rpc(status,'feed_page',player,{target_post:sharedListing});
+  assert.equal(listingPost.listing.id,listing.id);
+  assert.equal(listingPost.listing.title,listing.title);
+  assert.equal(listingPost.listing.price_cents,listing.price_cents);
+  const privateListing = await publish({body:'Artículo compartido',audience:'self',listing_id:listing.id});
+  assert.deepEqual(await rpc(status,'feed_page',outsider,{target_post:privateListing}),[]);
+  assert.deepEqual(await json(status,'/rest/v1/post_listing_refs?post_id=eq.'+privateListing,{token:outsider.access_token}),[]);
+  assert.equal((await request(status,'/rest/v1/post_listing_refs',as(player,{post_id:published,listing_id:listing.id}))).ok,false);
+  await denyPublish({body:'Artículo compartido',audience:'institution',listing_id:randomUUID()});
+
   const clients = [player, friend, outsider].map((session) => realtime(status, session, conversationId));
   try {
     await Promise.all(clients.map((client) => client.ready));

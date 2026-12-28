@@ -1,12 +1,18 @@
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:poligram/features/auth/presentation/providers/account.dart';
+import 'package:poligram/features/communities/domain/repositories/community_repository.dart';
 import 'package:poligram/features/feed/data/repositories/supabase_feed.dart';
 import 'package:poligram/features/feed/domain/repositories/feed_repository.dart';
 import 'package:poligram/features/feed/presentation/providers/feed.dart';
 import 'package:poligram/features/feed/presentation/screens/feed_screen.dart';
 import 'package:poligram/features/feed/presentation/screens/activity.dart';
+import 'package:poligram/features/feed/presentation/screens/poll_panel.dart';
 import 'package:poligram/features/feed/presentation/screens/create_screen.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
@@ -25,6 +31,20 @@ class Reader implements FeedRepository {
           : null,
     );
   }
+
+  static const sampleListing = (
+    id: 'book',
+    communityId: 'market',
+    title: 'Libro de cálculo',
+    priceCents: 425,
+    status: ListingStatus.available,
+  );
+  @override
+  Future<List<ListingSummary>> shareableListings() async => [sampleListing];
+
+  PostPhoto? picked;
+  @override
+  Future<PostPhoto?> choosePhoto() async => picked;
 
   Draft? sent;
   @override
@@ -112,6 +132,159 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.current.mine, isNull);
   });
+  test('filtra tamaño y firma antes de enviar a Storage', () {
+    expect(() => PostPhoto(Uint8List(5242881)), throwsFormatException);
+    expect(() => PostPhoto(Uint8List(40)), throwsFormatException);
+    final png = PostPhoto(
+      Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]),
+    );
+    expect(png.mime, 'image/png');
+    expect(Draft('', Audience.self, {}, photo: png).error, isNull);
+  });
+  testWidgets(
+    'selecciona foto y conserva el adjunto al fallar la publicación',
+    (tester) async {
+      final bytes = await rootBundle.load('assets/brand/monogram.png');
+      final repo = Reader()..picked = PostPhoto(bytes.buffer.asUint8List());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [feedRepository.overrideWithValue(repo)],
+          child: const MaterialApp(home: Scaffold(body: CreateScreen())),
+        ),
+      );
+      final add = find.text('Añadir foto');
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(find.text('Quitar foto'), findsOneWidget);
+      final publish = find.text('Publicar');
+      await tester.scrollUntilVisible(
+        publish,
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      expect(repo.sent?.photo?.extension, 'png');
+      expect(find.text('Quitar foto'), findsOneWidget);
+    },
+  );
+  test('encuesta valida opciones, duración, pregunta y resultados', () {
+    expect(PollDraft(['A', 'a'], 24).error, isNotNull);
+    expect(PollDraft(['A', 'B'], 12).error, isNotNull);
+    final valid = PollDraft([' A ', 'B'], 72);
+    expect(valid.options, ['A', 'B']);
+    expect(Draft('', Audience.self, {}, poll: valid).error, isNotNull);
+    expect(Draft('¿Cuál?', Audience.self, {}, poll: valid).error, isNull);
+    final poll = SupabaseFeed.decodePoll({
+      'question': '¿Cuál?',
+      'closed': false,
+      'mine': 'a',
+      'options': [
+        {'id': 'a', 'label': 'A', 'votes': 2},
+        {'id': 'b', 'label': 'B', 'votes': 1},
+      ],
+    })!;
+    expect(poll.total, 3);
+    expect(poll.canVote, isFalse);
+  });
+
+  testWidgets('votación ofrece opciones y muestra el voto registrado', (
+    tester,
+  ) async {
+    const choices = [
+      (id: 'a', label: 'Lunes', votes: 2),
+      (id: 'b', label: 'Martes', votes: 1),
+    ];
+    String? vote;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => PollPanel(
+              poll: PostPoll(
+                question: '¿Cuándo?',
+                options: choices,
+                closed: false,
+                mine: vote,
+              ),
+              busy: false,
+              onVote: (id) => setState(() => vote = id),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Lunes'));
+    await tester.pumpAndSettle();
+    expect(vote, 'a');
+    expect(find.text('67%'), findsOneWidget);
+    expect(find.text('Tu voto está registrado.'), findsOneWidget);
+    expect(find.byType(OutlinedButton), findsNothing);
+  });
+  test(
+    'el artículo usa el contrato compartido y permite publicar sin texto',
+    () {
+      final row = SupabaseFeed.decode({
+        'id': '1',
+        'author_id': 'a',
+        'author_name': 'Ana',
+        'body': 'Artículo compartido',
+        'published_at': '2026-12-01T01:00:00Z',
+        'audience': 'institution',
+        'tags': [],
+        'listing': {
+          'id': 'book',
+          'community_id': 'market',
+          'title': 'Libro de cálculo',
+          'price_cents': 425,
+          'status': 'available',
+        },
+      });
+      expect(row.listing, Reader.sampleListing);
+      expect(Draft('', Audience.self, {}, listingId: 'book').error, isNull);
+    },
+  );
+
+  testWidgets('vincula un artículo y conserva referencia si falla el envío', (
+    tester,
+  ) async {
+    final repo = Reader();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          feedRepository.overrideWithValue(repo),
+          accountRepository.overrideWithValue(TestAccounts(null)),
+        ],
+        child: const MaterialApp(home: Scaffold(body: CreateScreen())),
+      ),
+    );
+    final link = find.text('Vincular artículo');
+    await tester.scrollUntilVisible(
+      link,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(find.text('Libro de cálculo'), findsOneWidget);
+    await tester.tap(find.text('Libro de cálculo'));
+    await tester.pumpAndSettle();
+    final publish = find.text('Publicar');
+    await tester.scrollUntilVisible(
+      publish,
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(publish);
+    await tester.pumpAndSettle();
+    expect(repo.sent?.listingId, 'book');
+    expect(find.text('Quitar artículo'), findsOneWidget);
+  });
+
   setUpAll(tz.initializeTimeZones);
   test('separar audiencia y etiquetas', () {
     final post = SupabaseFeed.decode({

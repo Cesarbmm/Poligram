@@ -4,8 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme/poligram_theme.dart';
 import '../../../auth/presentation/providers/account.dart';
+import '../../../communities/domain/repositories/community_repository.dart';
 import '../../domain/repositories/feed_repository.dart';
+import '../../../../shared/widgets/ui.dart';
 import '../providers/feed.dart';
+import 'feed_surface.dart';
+import 'listing_card.dart';
 
 class CreateScreen extends ConsumerStatefulWidget {
   const CreateScreen({super.key});
@@ -18,16 +22,113 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   Audience audience = Audience.institution;
   String? community;
   final tags = <String>{};
+  PostPhoto? photo;
+  ListingSummary? listing;
+
+  Future<void> chooseListing() async {
+    final chosen = await showDialog<ListingSummary>(
+      context: context,
+      builder: (context) => Consumer(
+        builder: (context, ref, _) {
+          return AlertDialog(
+            title: const Text('Vincular artículo'),
+            scrollable: true,
+            content: SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.35,
+              width: 360,
+              child: ref
+                  .watch(shareableListings)
+                  .when(
+                    loading: () => const LinearProgressIndicator(
+                      semanticsLabel: 'Cargando artículos',
+                    ),
+                    error: (_, _) => TextButton(
+                      onPressed: () => ref.invalidate(shareableListings),
+                      child: const Text('Volver a consultar artículos'),
+                    ),
+                    data: (items) => items.isEmpty
+                        ? const Text('No hay artículos disponibles.')
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: items.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: Space.sm),
+                            itemBuilder: (_, index) => ListingCard(
+                              items[index],
+                              onTap: () =>
+                                  Navigator.of(context).pop(items[index]),
+                            ),
+                          ),
+                  ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancelar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (mounted && chosen != null) {
+      setState(() {
+        listing = chosen;
+        error = null;
+      });
+    }
+  }
+
+  List<TextEditingController>? options;
+  int durationHours = 24;
+  void clearPoll() {
+    for (final controller in options ?? <TextEditingController>[]) {
+      controller.dispose();
+    }
+    options = null;
+    durationHours = 24;
+  }
+
+  Future<void> choosePhoto() async {
+    try {
+      final result = await ref.read(publisher.notifier).choosePhoto();
+      if (!mounted || result == null) return;
+      setState(() {
+        photo = result;
+        error = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              error = 'Selecciona una imagen JPEG, PNG o WebP de hasta 5 MiB.',
+        );
+      }
+    }
+  }
+
   bool showTags = false;
   String? error;
   @override
   void dispose() {
     body.dispose();
+    clearPoll();
     super.dispose();
   }
 
   Future<void> submit() async {
-    final draft = Draft(body.text, audience, tags, communityId: community);
+    FocusScope.of(context).unfocus();
+    final draft = Draft(
+      body.text,
+      audience,
+      tags,
+      communityId: community,
+      photo: photo,
+      listingId: listing?.id,
+      poll: options == null
+          ? null
+          : PollDraft(options!.map((c) => c.text).toList(), durationHours),
+    );
     setState(() => error = draft.error);
     if (error != null) return;
     try {
@@ -35,6 +136,9 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       if (!mounted || id == null) return;
       setState(() {
         body.clear();
+        photo = null;
+        listing = null;
+        clearPoll();
         audience = Audience.institution;
         community = null;
         tags.clear();
@@ -54,111 +158,377 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   @override
   Widget build(BuildContext context) {
     final sending = ref.watch(publisher);
-    final theme = Theme.of(context);
-    return AbsorbPointer(
-      absorbing: sending,
-      child: ListView(
-        padding: const EdgeInsets.all(Space.lg),
-        children: [
-          Text('Creación de publicaciones', style: theme.textTheme.titleLarge),
-          const SizedBox(height: Space.lg),
-          TextField(
-            controller: body,
-            maxLength: 5000,
-            minLines: 3,
-            maxLines: 7,
-            readOnly: sending,
-            decoration: const InputDecoration(
-              labelText: '¿Qué quieres compartir?',
-              alignLabelWithHint: true,
-            ),
-          ),
-          Text(
-            '¿Quién puede ver la publicación?',
-            style: theme.textTheme.titleMedium,
-          ),
-          Wrap(
-            spacing: Space.sm,
-            children: [
-              for (final option in Audience.values)
-                ChoiceChip(
-                  label: Text(option.label),
-                  selected: audience == option,
-                  onSelected: (_) => setState(() {
-                    audience = option;
-                    community = null;
-                  }),
+    return FeedSurface(
+      child: Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          final c = theme.colorScheme;
+          return AbsorbPointer(
+            absorbing: sending,
+            child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                Space.sm,
+                Space.lg,
+                Space.xl,
+              ),
+              children: [
+                Text(
+                  'Creación de publicaciones',
+                  style: theme.textTheme.titleLarge,
                 ),
-            ],
-          ),
-          if (audience == Audience.community)
-            ref
-                .watch(memberships)
-                .when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (_, _) => TextButton(
-                    onPressed: () => ref.invalidate(memberships),
-                    child: const Text('Volver a consultar comunidades'),
+                const SizedBox(height: Space.lg),
+                TextField(
+                  controller: body,
+                  maxLength: 5000,
+                  minLines: 4,
+                  maxLines: 8,
+                  readOnly: sending,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: theme.textTheme.bodyLarge,
+                  decoration: const InputDecoration(
+                    hintText: '¿Qué quieres compartir con la EPN?',
+                    hintMaxLines: 3,
+                    contentPadding: EdgeInsets.all(Space.lg),
                   ),
-                  data: (items) => items.isEmpty
-                      ? const Text('Aún no perteneces a una comunidad.')
-                      : Wrap(
+                ),
+                const SizedBox(height: Space.sm),
+                Text('¿Quién puede verla?', style: theme.textTheme.titleMedium),
+                const SizedBox(height: Space.sm),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final wide =
+                        box.maxWidth >=
+                        332 * MediaQuery.textScalerOf(context).scale(14) / 14;
+                    return Wrap(
+                      spacing: Space.sm,
+                      runSpacing: Space.xs,
+                      children: [
+                        for (final option in Audience.values)
+                          SizedBox(
+                            width: wide
+                                ? (box.maxWidth - Space.sm) / 2
+                                : box.maxWidth,
+                            child: _Choice(
+                              label: option.label,
+                              icon: audienceIcon(option),
+                              selected: option == audience,
+                              onTap: () {
+                                if (option == audience) return;
+                                setState(() {
+                                  audience = option;
+                                  community = null;
+                                  error = null;
+                                });
+                              },
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                if (audience == Audience.community) ...[
+                  const SizedBox(height: Space.md),
+                  ref
+                      .watch(memberships)
+                      .when(
+                        loading: () => const LinearProgressIndicator(
+                          semanticsLabel: 'Cargando comunidades',
+                        ),
+                        error: (_, _) => TextButton(
+                          onPressed: () => ref.invalidate(memberships),
+                          child: const Text('Volver a consultar comunidades'),
+                        ),
+                        data: (items) => items.isEmpty
+                            ? const Text('Aún no perteneces a una comunidad.')
+                            : Wrap(
+                                spacing: Space.sm,
+                                children: [
+                                  for (final item in items)
+                                    _Choice(
+                                      label: item.name,
+                                      selected: community == item.id,
+                                      onTap: () => setState(() {
+                                        community = item.id;
+                                        error = null;
+                                      }),
+                                    ),
+                                ],
+                              ),
+                      ),
+                ],
+                const SizedBox(height: Space.md),
+                Semantics(
+                  expanded: showTags,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => showTags = !showTags),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Row(
+                        children: [
+                          Icon(Icons.tag_rounded, color: c.primary),
+                          const SizedBox(width: Space.sm),
+                          Expanded(
+                            child: Text(
+                              tags.isEmpty
+                                  ? 'Etiquetas de interés'
+                                  : 'Etiquetas de interés (${tags.length})',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          AnimatedRotation(
+                            turns: showTags ? 0.5 : 0,
+                            duration: feedMotion(context),
+                            child: const Icon(Icons.expand_more_rounded),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (showTags) ...[
+                  Text(
+                    'Elige temas para recomendar tu publicación. La audiencia se mantiene.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  ref
+                      .watch(interests)
+                      .when(
+                        loading: () => const LinearProgressIndicator(
+                          semanticsLabel: 'Cargando intereses',
+                        ),
+                        error: (_, _) => TextButton(
+                          onPressed: () => ref.invalidate(interests),
+                          child: const Text('Volver a cargar etiquetas'),
+                        ),
+                        data: (items) => Wrap(
                           spacing: Space.sm,
                           children: [
                             for (final item in items)
-                              ChoiceChip(
-                                label: Text(item.name),
-                                selected: community == item.id,
-                                onSelected: (_) =>
-                                    setState(() => community = item.id),
+                              _Choice(
+                                label: item.name,
+                                selected: tags.contains(item.id),
+                                onTap: () => setState(() {
+                                  if (!tags.remove(item.id)) tags.add(item.id);
+                                }),
                               ),
                           ],
                         ),
-                ),
-          TextButton.icon(
-            onPressed: () => setState(() => showTags = !showTags),
-            icon: const Icon(Icons.tag),
-            label: Text('Etiquetas de interés (${tags.length})'),
-          ),
-          if (showTags) ...[
-            const Text(
-              'Ayudan a recomendar tu publicación sin cambiar quién puede verla.',
-            ),
-            ref
-                .watch(interests)
-                .when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (_, _) => TextButton(
-                    onPressed: () => ref.invalidate(interests),
-                    child: const Text('Volver a cargar etiquetas'),
+                      ),
+                ],
+                const Divider(),
+                if (photo case final image?) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      image.bytes,
+                      fit: BoxFit.contain,
+                      height: 180,
+                      cacheWidth: 720,
+                      semanticLabel: 'Foto seleccionada',
+                      errorBuilder: (_, _, _) => const Text(
+                        'No se pudo mostrar la foto. Selecciona otra.',
+                      ),
+                    ),
                   ),
-                  data: (items) => Wrap(
+                  TextButton.icon(
+                    onPressed: sending
+                        ? null
+                        : () => setState(() => photo = null),
+                    icon: const Icon(Icons.close_rounded),
+                    label: const Text('Quitar foto'),
+                  ),
+                ] else
+                  TextButton.icon(
+                    onPressed: sending ? null : choosePhoto,
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    label: const Text('Añadir foto'),
+                  ),
+                if (options == null)
+                  TextButton.icon(
+                    onPressed: () => setState(
+                      () => options = [
+                        TextEditingController(),
+                        TextEditingController(),
+                      ],
+                    ),
+                    icon: const Icon(Icons.poll_outlined),
+                    label: const Text('Añadir encuesta'),
+                  )
+                else ...[
+                  Text('Encuesta', style: theme.textTheme.titleMedium),
+                  const Text(
+                    'El texto de tu publicación será la pregunta. Cada estudiante podrá votar una vez.',
+                  ),
+                  const SizedBox(height: Space.sm),
+                  for (final (index, controller) in options!.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.sm),
+                      child: TextField(
+                        key: ObjectKey(controller),
+                        controller: controller,
+                        maxLength: 100,
+                        readOnly: sending,
+                        decoration: InputDecoration(
+                          labelText: 'Opción ${index + 1}',
+                          suffixIcon: options!.length > 2
+                              ? IconButton(
+                                  tooltip: 'Quitar opción ${index + 1}',
+                                  onPressed: () {
+                                    setState(() => options!.removeAt(index));
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback(
+                                          (_) => controller.dispose(),
+                                        );
+                                  },
+                                  icon: const Icon(Icons.close),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  if (options!.length < 6)
+                    TextButton.icon(
+                      onPressed: () =>
+                          setState(() => options!.add(TextEditingController())),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Añadir opción'),
+                    ),
+                  Text('Duración', style: theme.textTheme.titleMedium),
+                  Wrap(
                     spacing: Space.sm,
                     children: [
-                      for (final item in items)
-                        FilterChip(
-                          label: Text(item.name),
-                          selected: tags.contains(item.id),
-                          onSelected: (selected) => setState(() {
-                            if (selected) {
-                              tags.add(item.id);
-                            } else {
-                              tags.remove(item.id);
-                            }
-                          }),
+                      for (final hours in [24, 72, 168])
+                        _Choice(
+                          label:
+                              '${hours ~/ 24} ${hours == 24 ? "día" : "días"}',
+                          selected: durationHours == hours,
+                          onTap: () => setState(() => durationHours = hours),
                         ),
                     ],
                   ),
+                  TextButton(
+                    onPressed: () {
+                      final previous = options!;
+                      setState(() => options = null);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        for (final controller in previous) {
+                          controller.dispose();
+                        }
+                      });
+                    },
+                    child: const Text('Quitar encuesta'),
+                  ),
+                ],
+                if (listing case final item?) ...[
+                  ListingCard(item),
+                  TextButton.icon(
+                    onPressed: () => setState(() => listing = null),
+                    icon: const Icon(Icons.close_rounded),
+                    label: const Text('Quitar artículo'),
+                  ),
+                ] else
+                  TextButton.icon(
+                    onPressed: sending ? null : chooseListing,
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: const Text('Vincular artículo'),
+                  ),
+                if (error != null) InlineError(error!),
+                const SizedBox(height: Space.md),
+                FilledButton(
+                  onPressed: sending ? null : submit,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Space.md),
+                    child: Text(
+                      sending ? 'Publicando…' : 'Publicar',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
-          ],
-          if (error != null)
-            Text(error!, style: TextStyle(color: theme.colorScheme.error)),
-          const SizedBox(height: Space.md),
-          FilledButton(
-            onPressed: sending ? null : submit,
-            child: Text(sending ? 'Publicando…' : 'Publicar'),
+                if (sending)
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Enviando publicación',
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Choice extends StatelessWidget {
+  const _Choice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final ink = selected ? c.onPrimary : c.onSurface;
+    final radius = BorderRadius.circular(icon == null ? 24 : 14);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.xs),
+            child: AnimatedContainer(
+              duration: feedMotion(context),
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: Space.sm,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? c.primary : c.surface,
+                borderRadius: radius,
+                border: Border.all(
+                  color: selected ? c.primary : c.outlineVariant,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSwitcher(
+                    duration: feedMotion(context),
+                    child: Icon(
+                      selected
+                          ? Icons.check_rounded
+                          : icon ?? Icons.add_rounded,
+                      key: ValueKey(selected),
+                      color: selected ? ink : c.primary,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.labelLarge?.copyWith(color: ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
