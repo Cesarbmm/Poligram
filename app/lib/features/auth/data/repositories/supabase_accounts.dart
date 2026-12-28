@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../domain/repositories/account_repository.dart';
+import '../catalog.dart';
 
 class SupabaseAccounts implements AccountRepository {
   SupabaseAccounts(this._client);
@@ -34,10 +35,15 @@ class SupabaseAccounts implements AccountRepository {
 
   @override
   Future<void> signIn(String email, String password) async {
-    await _client.auth.signInWithPassword(
-      email: normalizedEmail(email),
-      password: password,
-    );
+    try {
+      await _client.auth.signInWithPassword(
+        email: normalizedEmail(email),
+        password: password,
+      );
+    } on AuthException catch (error) {
+      if (error.code == 'email_not_confirmed') throw const UnconfirmedEmail();
+      rethrow;
+    }
   }
 
   @override
@@ -85,6 +91,12 @@ class SupabaseAccounts implements AccountRepository {
   Future<void> signOut() => _client.auth.signOut(scope: SignOutScope.local);
 
   @override
+  Future<bool> nicknameAvailable(String nickname) => _client.rpc<bool>(
+    'nickname_available',
+    params: {'nickname_value': nickname},
+  );
+
+  @override
   Future<void> saveIdentity(String displayName, String nickname) async {
     await _client.rpc(
       'save_onboarding_identity',
@@ -96,7 +108,7 @@ class SupabaseAccounts implements AccountRepository {
   }
 
   @override
-  Future<void> saveAcademics(String careerId, int semester) async {
+  Future<void> saveAcademics(String careerId, int? semester) async {
     await _client.rpc(
       'save_onboarding_academics',
       params: {'career_value': careerId, 'semester_value': semester},
@@ -115,19 +127,12 @@ class SupabaseAccounts implements AccountRepository {
   Future<List<Career>> loadCareers() async {
     final rows = await _client
         .from('careers')
-        .select('id, unit_id, name, modality, academic_units(name)')
-        .order('name');
-    return rows
-        .map(
-          (row) => Career(
-            row['id'] as String,
-            row['unit_id'] as String,
-            (row['academic_units'] as Map)['name'] as String,
-            row['name'] as String,
-            row['modality'] == 'dual',
-          ),
+        .select(
+          'id, unit_id, name, modality, level_count, previous_level_count, '
+          'academic_units(name), career_interests(interest_id, weight)',
         )
-        .toList();
+        .order('name', ascending: true);
+    return rows.map(careerFromRow).toList();
   }
 
   @override
@@ -135,16 +140,8 @@ class SupabaseAccounts implements AccountRepository {
     final rows = await _client
         .from('interests')
         .select('id, name, category')
-        .order('name');
-    return rows
-        .map(
-          (row) => Interest(
-            row['id'] as String,
-            row['name'] as String,
-            row['category'] as String,
-          ),
-        )
-        .toList();
+        .order('name', ascending: true);
+    return rows.map(interestFromRow).toList();
   }
 
   @override

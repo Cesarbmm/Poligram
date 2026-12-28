@@ -1,0 +1,10 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select plan(4);
+select ok(not has_function_privilege('anon', 'public.nickname_available(text)', 'EXECUTE'), 'Sin consulta anónima');
+select ok(not has_function_privilege('anon', 'private.nickname_available(text)', 'EXECUTE'), 'Sin acceso al auxiliar');
+select ok(has_function_privilege('authenticated', 'public.nickname_available(text)', 'EXECUTE'), 'RPC para Auth');
+select throws_ok($$select public.nickname_available('poli')$$, '42501', 'Acceso no autorizado', 'Requiere verificación');
+select * from finish();
+rollback;

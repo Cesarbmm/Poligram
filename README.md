@@ -73,13 +73,12 @@ En Windows, el arranque compila con Windows PowerShell un adaptador local para q
 Para ejecutar las pruebas de Android, inicia y siembra el stack. Ejecuta desde `app/`.
 
 ```bash
-flutter test integration_test/android_flow_test.dart -d emulator-5554 \
+flutter test integration_test/android_flow_test.dart --no-uninstall -d emulator-5554 \
   --dart-define=SUPABASE_URL=http://10.0.2.2:54321 \
-  --dart-define=SUPABASE_PUBLISHABLE_KEY="$POLIGRAM_PUBLIC_KEY" \
-  --dart-define=POLIGRAM_FIXTURE_PASSWORD="$POLIGRAM_FIXTURE_PASSWORD"
+  --dart-define=SUPABASE_PUBLISHABLE_KEY="$POLIGRAM_PUBLIC_KEY"
 ```
 
-Obtén `POLIGRAM_PUBLIC_KEY` de `supabase status -o json` y usa la contraseña sintética de la instancia. Instala el APK con `adb -s emulator-5554 install -r app/build/app/outputs/flutter-apk/app-debug.apk`.
+Obtén `POLIGRAM_PUBLIC_KEY` de `supabase status -o json`. Cuando la prueba muestre `POLIGRAM_M1_PASSWORD_INPUT_READY`, introduce la contraseña del seed en el campo enfocado del emulador. La prueba la recibe por teclado para mantenerla fuera del APK. Usa un emulador de pruebas. `--no-uninstall` conserva los datos locales al terminar. Vuelve a compilar el APK normal con el wrapper y luego instálalo con `adb -s emulator-5554 install -r app/build/app/outputs/flutter-apk/app-debug.apk`.
 
 ## Documentación
 
@@ -88,4 +87,4 @@ Obtén `POLIGRAM_PUBLIC_KEY` de `supabase status -o json` y usa la contraseña s
 - [Contratos y rutas](docs/contracts/modules.md)
 - [Referencias y skills](references/README.md)
 - [Validación de la Fase 0](docs/validation.md)
-- [Próximo trabajo de M1](docs/tasks/M1-auth-onboarding.md)
+- [Alcance de M1](docs/tasks/M1-auth-onboarding.md) y [cambios y validación local](docs/m1.md)

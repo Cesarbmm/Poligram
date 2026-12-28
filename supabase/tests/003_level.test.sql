@@ -1,0 +1,10 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select plan(4);
+select col_is_null('public','profiles','semester','El nivel admite NULL');
+select ok(not has_function_privilege('anon','public.save_onboarding_academics(uuid,integer)','EXECUTE'), 'Sin acceso anónimo');
+select ok(has_function_privilege('authenticated','public.save_onboarding_academics(uuid,integer)','EXECUTE'), 'Accesible para Auth');
+select throws_ok($$select public.save_onboarding_academics(null::uuid)$$, '42501','Acceso no autorizado','Omitir el nivel sigue exigiendo verificación');
+select * from finish();
+rollback;

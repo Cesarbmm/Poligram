@@ -1,4 +1,25 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+const warmBlack = Color(0xff121316);
+
+SystemUiOverlayStyle systemBars(
+  Brightness brightness, {
+  bool threeButtons = false,
+}) {
+  final icons = brightness == Brightness.dark
+      ? Brightness.light
+      : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: brightness,
+    systemNavigationBarIconBrightness: threeButtons ? Brightness.light : icons,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
 
 abstract final class Space {
   static const xs = 4.0;
@@ -86,7 +107,7 @@ ThemeData poligramTheme(Brightness brightness) {
   final scheme = dark ? _dark : _light;
   final extra = dark
       ? const PoligramColors(
-          Color(0xff121316),
+          warmBlack,
           Color(0xff66d39c),
           Color(0xfff1c66b),
           Color(0xff9bb7ff),
@@ -107,6 +128,8 @@ ThemeData poligramTheme(Brightness brightness) {
     extensions: [extra],
     scaffoldBackgroundColor: extra.background,
     appBarTheme: AppBarTheme(
+      systemOverlayStyle: systemBars(brightness),
+      scrolledUnderElevation: 0,
       backgroundColor: extra.background,
       centerTitle: false,
     ),
@@ -150,6 +173,8 @@ ThemeData poligramTheme(Brightness brightness) {
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
+      errorMaxLines: 4,
+      helperMaxLines: 4,
       filled: true,
       fillColor: scheme.surface,
       border: const OutlineInputBorder(
@@ -157,7 +182,7 @@ ThemeData poligramTheme(Brightness brightness) {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: const BorderRadius.all(Radius.circular(12)),
-        borderSide: BorderSide(color: scheme.outline),
+        borderSide: BorderSide(color: scheme.outline.withValues(alpha: .54)),
       ),
     ),
   );
