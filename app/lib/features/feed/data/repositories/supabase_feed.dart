@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../communities/domain/repositories/community_repository.dart';
@@ -23,19 +26,56 @@ class SupabaseFeed implements FeedRepository {
   }
 
   @override
+  Future<PostPhoto?> choosePhoto() async {
+    final bytes = await const MethodChannel('poligram/post_photo')
+        .invokeMethod<Uint8List>('choose');
+    return bytes == null ? null : PostPhoto(bytes);
+  }
+
+  String _newId() {
+    final random = Random.secure();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAllMapped(
+      RegExp('[xy]'),
+      (match) => (match[0] == 'x' ? random.nextInt(16) : 8 + random.nextInt(4))
+          .toRadixString(16),
+    );
+  }
+
+  @override
   Future<String> publish(Draft draft) async {
     if (draft.error != null) throw ArgumentError(draft.error);
-    return _client.rpc<String>(
-      'publish_post',
-      params: {
-        'draft': {
-          'body': draft.body.trim(),
-          'audience': draft.audience.name,
-          'community_id': draft.communityId,
-          'tags': draft.tags.toList(),
+    final bucket = _client.storage.from('post-media');
+    String? path;
+    try {
+      if (draft.photo case final photo?) {
+        path = '${_newId()}/${_client.auth.currentUser!.id}.${photo.extension}';
+        await bucket.uploadBinary(
+          path,
+          photo.bytes,
+          fileOptions: FileOptions(contentType: photo.mime),
+        );
+      }
+      return await _client.rpc<String>(
+        'publish_post',
+        params: {
+          'draft': {
+            'body': draft.body.trim().isEmpty ? 'Foto' : draft.body.trim(),
+            'photo': ?path,
+            'audience': draft.audience.name,
+            'community_id': draft.communityId,
+            'tags': draft.tags.toList(),
+          },
         },
-      },
-    );
+      );
+    } catch (_) {
+      if (path != null) {
+        // Storage only allows cleanup of the viewer's unattached uploads.
+        try {
+          await bucket.remove([path]);
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   @override

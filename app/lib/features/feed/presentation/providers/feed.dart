@@ -30,6 +30,16 @@ final memberships = FutureProvider.autoDispose((ref) {
 class Publisher extends Notifier<bool> {
   @override
   bool build() => false;
+  Future<PostPhoto?> choosePhoto() async {
+    if (state) return null;
+    state = true;
+    try {
+      return await ref.read(feedRepository).choosePhoto();
+    } finally {
+      if (ref.mounted) state = false;
+    }
+  }
+
   Future<String?> send(Draft draft) async {
     if (state || draft.error != null) return null;
     state = true;

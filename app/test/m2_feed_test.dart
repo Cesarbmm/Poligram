@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +29,10 @@ class Reader implements FeedRepository {
           : null,
     );
   }
+
+  PostPhoto? picked;
+  @override
+  Future<PostPhoto?> choosePhoto() async => picked;
 
   Draft? sent;
   @override
@@ -112,6 +120,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.current.mine, isNull);
   });
+  test('filtra tamaño y firma antes de enviar a Storage', () {
+    expect(() => PostPhoto(Uint8List(5242881)), throwsFormatException);
+    expect(() => PostPhoto(Uint8List(40)), throwsFormatException);
+    final png = PostPhoto(
+      Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]),
+    );
+    expect(png.mime, 'image/png');
+    expect(Draft('', Audience.self, {}, photo: png).error, isNull);
+  });
+  testWidgets(
+    'selecciona foto y conserva el adjunto al fallar la publicación',
+    (tester) async {
+      final bytes = await rootBundle.load('assets/brand/monogram.png');
+      final repo = Reader()..picked = PostPhoto(bytes.buffer.asUint8List());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [feedRepository.overrideWithValue(repo)],
+          child: const MaterialApp(home: Scaffold(body: CreateScreen())),
+        ),
+      );
+      final add = find.text('Añadir foto');
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(find.text('Quitar foto'), findsOneWidget);
+      final publish = find.text('Publicar');
+      await tester.scrollUntilVisible(
+        publish,
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      expect(repo.sent?.photo?.extension, 'png');
+      expect(find.text('Quitar foto'), findsOneWidget);
+    },
+  );
   setUpAll(tz.initializeTimeZones);
   test('separar audiencia y etiquetas', () {
     final post = SupabaseFeed.decode({

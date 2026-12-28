@@ -271,6 +271,19 @@ export async function verifyStack(stack) {
     assert.equal((await request(status, '/rest/v1/rpc/interact_post',
       as(outsider, {target_id: privatePost, action, value: action === 'save' ? 'true' : 'like'}))).ok, false);
   }
+  const photo = randomUUID() + '/' + player.user.id + '.png';
+  const photoUpload = await request(status, '/storage/v1/object/post-media/' + photo, {
+    ...as(player, image), headers: { 'Content-Type': 'image/png' },
+  });
+  assert.ok(photoUpload.ok, await photoUpload.text());
+  assert.equal((await request(status, '/rest/v1/rpc/publish_post', as(outsider,
+    {draft: { body: 'Otra cuenta', audience: 'institution', photo }}))).ok, false);
+  const photoId = await publish({body: 'Foto', audience: 'self', photo});
+  assert.equal((await rpc(status, 'feed_page', player, {target_post: photoId}))[0].photo_path, photo);
+  const download = '/storage/v1/object/authenticated/post-media/' + photo;
+  assert.ok((await request(status, download, {token: player.access_token})).ok);
+  assert.equal((await request(status, download, {token: outsider.access_token})).ok, false);
+
   const clients = [player, friend, outsider].map((session) => realtime(status, session, conversationId));
   try {
     await Promise.all(clients.map((client) => client.ready));

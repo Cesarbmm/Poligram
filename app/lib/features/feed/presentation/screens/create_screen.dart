@@ -20,6 +20,26 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   Audience audience = Audience.institution;
   String? community;
   final tags = <String>{};
+  PostPhoto? photo;
+
+  Future<void> choosePhoto() async {
+    try {
+      final result = await ref.read(publisher.notifier).choosePhoto();
+      if (!mounted || result == null) return;
+      setState(() {
+        photo = result;
+        error = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              error = 'Selecciona una imagen JPEG, PNG o WebP de hasta 5 MiB.',
+        );
+      }
+    }
+  }
+
   bool showTags = false;
   String? error;
   @override
@@ -30,7 +50,13 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
 
   Future<void> submit() async {
     FocusScope.of(context).unfocus();
-    final draft = Draft(body.text, audience, tags, communityId: community);
+    final draft = Draft(
+      body.text,
+      audience,
+      tags,
+      communityId: community,
+      photo: photo,
+    );
     setState(() => error = draft.error);
     if (error != null) return;
     try {
@@ -38,6 +64,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       if (!mounted || id == null) return;
       setState(() {
         body.clear();
+        photo = null;
         audience = Audience.institution;
         community = null;
         tags.clear();
@@ -220,6 +247,34 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
                         ),
                       ),
                 ],
+                const Divider(),
+                if (photo case final image?) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      image.bytes,
+                      fit: BoxFit.contain,
+                      height: 180,
+                      cacheWidth: 720,
+                      semanticLabel: 'Foto seleccionada',
+                      errorBuilder: (_, _, _) => const Text(
+                        'No se pudo mostrar la foto. Selecciona otra.',
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: sending
+                        ? null
+                        : () => setState(() => photo = null),
+                    icon: const Icon(Icons.close_rounded),
+                    label: const Text('Quitar foto'),
+                  ),
+                ] else
+                  TextButton.icon(
+                    onPressed: sending ? null : choosePhoto,
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    label: const Text('Añadir foto'),
+                  ),
                 if (error != null) InlineError(error!),
                 const SizedBox(height: Space.md),
                 FilledButton(
