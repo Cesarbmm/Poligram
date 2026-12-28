@@ -197,6 +197,12 @@ export async function verifyStack(stack) {
   assert.ok(suggestions.every((candidate) => candidate.score >= 0 && candidate.score <= 1 && Array.isArray(candidate.reasons)));
   assert.ok(suggestions.every((candidate) => ![player.user.id, requester.user.id].includes(candidate.id)));
   const feed = await rpc(status, 'ranked_feed', newcomer);
+  const firstPage = await rpc(status, 'feed_page', newcomer, { page_size: 5 });
+  assert.equal(firstPage.length, 5);
+  const secondPage = await rpc(status, 'feed_page', newcomer, { page_size: 5, page_offset: 5, as_of: firstPage[0].as_of });
+  assert.deepEqual([...firstPage, ...secondPage].map(p => p.id), feed.slice(0, 10).map(p => p.id));
+  assert.deepEqual(await rpc(status, 'feed_page', newcomer, { section: 'friends' }), []);
+  assert.deepEqual(await rpc(status, 'feed_page', newcomer, { target_post: fixtureId('post', 31) }), []);
   assert.ok(feed.length > 0);
   assert.ok(feed.every((post) => post.id !== fixtureId('post', 31) && post.score >= 0 && post.score <= 1));
   await rpc(status, 'save_onboarding_academics', newcomer, { career_value: computing.id, semester_value: 0 });

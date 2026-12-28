@@ -1,0 +1,86 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:poligram/features/auth/presentation/providers/account.dart';
+import 'package:poligram/features/feed/data/repositories/supabase_feed.dart';
+import 'package:poligram/features/feed/domain/repositories/feed_repository.dart';
+import 'package:poligram/features/feed/presentation/providers/feed.dart';
+import 'package:poligram/features/feed/presentation/screens/feed_screen.dart';
+import 'package:timezone/data/latest.dart' as tz;
+
+import 'navigation_test.dart' show TestAccounts;
+
+class Reader implements FeedRepository {
+  final calls = <int>[];
+  @override
+  Future<List<FeedPost>> rankedFeed({
+    int limit = 20,
+    int offset = 0,
+    String? snapshot,
+    FeedSection section = FeedSection.recommended,
+  }) async {
+    if (section != FeedSection.recommended) return [];
+    calls.add(offset);
+    if (offset > 0) expect(snapshot, 'cut');
+    return List.generate(
+      offset == 0 ? 20 : 1,
+      (i) => FeedPost(
+        id: '${i + offset}',
+        authorId: 'a',
+        author: 'Ana',
+        body: 'Entrada ${i + offset}',
+        publishedAt: DateTime.utc(2026),
+        snapshot: 'cut',
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  setUpAll(tz.initializeTimeZones);
+  test('separar audiencia y etiquetas', () {
+    final post = SupabaseFeed.decode({
+      'id': '1',
+      'author_id': 'a',
+      'author_name': 'Ana',
+      'body': 'Hola',
+      'published_at': '2026-01-01T01:00:00-05:00',
+      'audience': 'friends',
+      'tags': ['Música'],
+    });
+    expect(post.audience, Audience.friends);
+    expect(post.tags, ['Música']);
+    expect(post.publishedAt.hour, 6);
+  });
+  testWidgets('segunda página y pestañas independientes', (tester) async {
+    final repo = Reader();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountRepository.overrideWithValue(TestAccounts(null)),
+          feedRepository.overrideWithValue(repo),
+        ],
+        child: const MaterialApp(home: Scaffold(body: FeedScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Entrada 0'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Ver más'),
+      420,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Ver más'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, [0, 20]);
+    await tester.tap(find.text('Amigos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sin publicaciones de amigos'), findsOneWidget);
+    await tester.tap(find.text('Guardados'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aún no tienes guardados'), findsOneWidget);
+  });
+}

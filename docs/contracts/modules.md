@@ -19,6 +19,9 @@
 
 `loadCareers()` lee `career_interests(interest_id, weight)` junto con la unidad y los niveles. Se muestran hasta ocho coincidencias académicas en orden de peso descendente, con desempate por nombre. Todo interés permanece disponible una sola vez. `save_interests` recibe solo la selección explícita, o un conjunto vacío al omitirla.
 
+## M2 · Inicio
+`feed_page(section, page_offset, page_size, as_of, target_post)` aplica la audiencia antes del ranking. Devuelve hasta 50 elementos por página con hora de corte del servidor y desempate por fecha e ID. Para ti conserva el 50/30/20 original, Amigos exige amistad aceptada y Guardados ordena por fecha de guardado del usuario. El detalle por UUID conserva la audiencia y permite consultar eventos históricos. Las etiquetas describen intereses, nunca otorgan permisos.
+
 ## Operaciones futuras
 
 - Feed y creación. `publishPost(draft)`, `comment(postId, body)`, `react(postId, kind)`, `savePost(postId)` y `vote(pollId, optionId)`. RLS controla audiencia. La publicación y sus etiquetas y referencias se confirman juntas.
