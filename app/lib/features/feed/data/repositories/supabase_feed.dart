@@ -38,6 +38,47 @@ class SupabaseFeed implements FeedRepository {
     );
   }
 
+  @override
+  Future<Activity> activity(String id) async {
+    final row = await _client.rpc<Map<String, dynamic>>(
+      'post_activity',
+      params: {'target_id': id},
+    );
+    return Activity(
+      comments: row['comments'],
+      reactions: row['reactions'],
+      saved: row['saved'],
+      mine: row['mine'] == null ? null : Reaction.values.byName(row['mine']),
+    );
+  }
+
+  @override
+  Future<List<Comment>> comments(String id, int limit) async {
+    final rows = await _client
+        .from('comments')
+        .select('body,created_at,profiles!inner(display_name)')
+        .eq('post_id', id)
+        .order('created_at')
+        .order('id')
+        .limit(limit);
+    return [
+      for (final row in rows)
+        (
+          author: row['profiles']['display_name'] as String,
+          text: row['body'] as String,
+          createdAt: DateTime.parse(row['created_at']).toUtc(),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> interact(String id, PostAction action, String value) async {
+    await _client.rpc(
+      'interact_post',
+      params: {'target_id': id, 'action': action.name, 'value': value},
+    );
+  }
+
   static FeedPost decode(Map<String, dynamic> row) {
     final event = row['event'] as Map?;
     return FeedPost(

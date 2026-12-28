@@ -255,6 +255,22 @@ export async function verifyStack(stack) {
   await denyPublish({ body: ' ', audience: 'friends' });
   await denyPublish({ body: 'Prueba', audience: 'community', community_id: randomUUID() });
 
+  const interact = (action, value) => rpc(status, 'interact_post', newcomer, {target_id: published, action, value});
+  const activity = () => rpc(status, 'post_activity', newcomer, {target_id: published});
+  await interact('comment', '  Hola  ');
+  await interact('reaction', 'support');
+  await interact('reaction', 'like');
+  await interact('save', 'true');
+  assert.deepEqual(await activity(), {comments: 1, reactions: 1, saved: true, mine: 'like'});
+  assert.equal((await rpc(status, 'post_activity', player, {target_id: published})).saved, false);
+  assert.equal((await rpc(status, 'feed_page', newcomer, {section: 'saved'}))[0].id, published);
+  await interact('save', 'false');
+  await interact('reaction', '');
+  assert.equal((await activity()).reactions, 0);
+  for (const action of ['comment','reaction','save']) {
+    assert.equal((await request(status, '/rest/v1/rpc/interact_post',
+      as(outsider, {target_id: privatePost, action, value: action === 'save' ? 'true' : 'like'}))).ok, false);
+  }
   const clients = [player, friend, outsider].map((session) => realtime(status, session, conversationId));
   try {
     await Promise.all(clients.map((client) => client.ready));

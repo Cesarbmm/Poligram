@@ -6,12 +6,26 @@ import 'package:poligram/features/feed/data/repositories/supabase_feed.dart';
 import 'package:poligram/features/feed/domain/repositories/feed_repository.dart';
 import 'package:poligram/features/feed/presentation/providers/feed.dart';
 import 'package:poligram/features/feed/presentation/screens/feed_screen.dart';
+import 'package:poligram/features/feed/presentation/screens/activity.dart';
 import 'package:poligram/features/feed/presentation/screens/create_screen.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 import 'navigation_test.dart' show TestAccounts;
 
 class Reader implements FeedRepository {
+  Activity current = const Activity();
+  @override
+  Future<Activity> activity(String id) async => current;
+  @override
+  Future<void> interact(String id, PostAction action, String value) async {
+    current = Activity(
+      saved: action == PostAction.save ? value == 'true' : current.saved,
+      mine: action == PostAction.reaction && value.isNotEmpty
+          ? Reaction.values.byName(value)
+          : null,
+    );
+  }
+
   Draft? sent;
   @override
   Future<String> publish(Draft draft) async {
@@ -70,6 +84,34 @@ void main() {
     expect(find.text('Prueba'), findsOneWidget);
     expect(find.textContaining('No se pudo publicar'), findsOneWidget);
   });
+  testWidgets('guardar, reaccionar y retirar', (tester) async {
+    final repo = Reader();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          feedRepository.overrideWithValue(repo),
+          accountRepository.overrideWithValue(TestAccounts(null)),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: ActivityBar('post', detail: false)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Guardar'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Quitar de guardados'), findsOneWidget);
+    await tester.tap(find.byTooltip('Reaccionar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apoyo'));
+    await tester.pumpAndSettle();
+    expect(repo.current.mine, Reaction.support);
+    await tester.tap(find.byTooltip('Reaccionar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitar reacción'));
+    await tester.pumpAndSettle();
+    expect(repo.current.mine, isNull);
+  });
   setUpAll(tz.initializeTimeZones);
   test('separar audiencia y etiquetas', () {
     final post = SupabaseFeed.decode({
@@ -103,6 +145,9 @@ void main() {
       420,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ver más'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ver más'));
     await tester.pumpAndSettle();
     expect(repo.calls, [0, 20]);

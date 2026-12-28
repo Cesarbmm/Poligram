@@ -7,6 +7,7 @@ import '../../../../app/theme/poligram_theme.dart';
 import '../../../../shared/widgets/ui.dart';
 import '../../domain/repositories/feed_repository.dart';
 import '../providers/feed.dart';
+import 'activity.dart';
 
 class FeedScreen extends ConsumerWidget {
   const FeedScreen({super.key});
@@ -44,7 +45,10 @@ class FeedScreen extends ConsumerWidget {
                   onRetry: () => ref.invalidate(feed),
                 ),
                 data: (posts) => RefreshIndicator(
-                  onRefresh: () => ref.refresh(feed.future),
+                  onRefresh: () {
+                    ref.invalidate(activity);
+                    return ref.refresh(feed.future);
+                  },
                   child: posts.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
@@ -235,6 +239,7 @@ class PostCard extends ConsumerWidget {
                 icon: const Icon(Icons.event_outlined),
                 label: const Text('Ver evento'),
               ),
+            ActivityBar(post.id, detail: !openable, key: ValueKey(post.id)),
             if (openable)
               TextButton(
                 onPressed: () => context.push('/publicaciones/${post.id}'),

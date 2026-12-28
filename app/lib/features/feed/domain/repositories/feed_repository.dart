@@ -67,7 +67,35 @@ class Draft {
   }
 }
 
+enum Reaction {
+  like('Me gusta'),
+  celebrate('Celebro'),
+  support('Apoyo');
+
+  const Reaction(this.label);
+  final String label;
+}
+
+enum PostAction { save, reaction, comment }
+
+typedef Comment = ({String author, String text, DateTime createdAt});
+
+class Activity {
+  const Activity({
+    this.comments = 0,
+    this.reactions = 0,
+    this.mine,
+    this.saved = false,
+  });
+  final int comments, reactions;
+  final Reaction? mine;
+  final bool saved;
+}
+
 abstract interface class FeedRepository {
+  Future<Activity> activity(String id);
+  Future<List<Comment>> comments(String id, int limit);
+  Future<void> interact(String id, PostAction action, String value);
   Future<List<CommunityChoice>> memberships();
   Future<String> publish(Draft draft);
   Future<List<FeedPost>> rankedFeed({
