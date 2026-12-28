@@ -11,6 +11,7 @@ import 'package:poligram/features/feed/domain/repositories/feed_repository.dart'
 import 'package:poligram/features/feed/presentation/providers/feed.dart';
 import 'package:poligram/features/feed/presentation/screens/feed_screen.dart';
 import 'package:poligram/features/feed/presentation/screens/activity.dart';
+import 'package:poligram/features/feed/presentation/screens/poll_panel.dart';
 import 'package:poligram/features/feed/presentation/screens/create_screen.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
@@ -158,6 +159,59 @@ void main() {
       expect(find.text('Quitar foto'), findsOneWidget);
     },
   );
+  test('encuesta valida opciones, duración, pregunta y resultados', () {
+    expect(PollDraft(['A', 'a'], 24).error, isNotNull);
+    expect(PollDraft(['A', 'B'], 12).error, isNotNull);
+    final valid = PollDraft([' A ', 'B'], 72);
+    expect(valid.options, ['A', 'B']);
+    expect(Draft('', Audience.self, {}, poll: valid).error, isNotNull);
+    expect(Draft('¿Cuál?', Audience.self, {}, poll: valid).error, isNull);
+    final poll = SupabaseFeed.decodePoll({
+      'question': '¿Cuál?',
+      'closed': false,
+      'mine': 'a',
+      'options': [
+        {'id': 'a', 'label': 'A', 'votes': 2},
+        {'id': 'b', 'label': 'B', 'votes': 1},
+      ],
+    })!;
+    expect(poll.total, 3);
+    expect(poll.canVote, isFalse);
+  });
+
+  testWidgets('votación ofrece opciones y muestra el voto registrado', (
+    tester,
+  ) async {
+    const choices = [
+      (id: 'a', label: 'Lunes', votes: 2),
+      (id: 'b', label: 'Martes', votes: 1),
+    ];
+    String? vote;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => PollPanel(
+              poll: PostPoll(
+                question: '¿Cuándo?',
+                options: choices,
+                closed: false,
+                mine: vote,
+              ),
+              busy: false,
+              onVote: (id) => setState(() => vote = id),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Lunes'));
+    await tester.pumpAndSettle();
+    expect(vote, 'a');
+    expect(find.text('67%'), findsOneWidget);
+    expect(find.text('Tu voto está registrado.'), findsOneWidget);
+    expect(find.byType(OutlinedButton), findsNothing);
+  });
   setUpAll(tz.initializeTimeZones);
   test('separar audiencia y etiquetas', () {
     final post = SupabaseFeed.decode({

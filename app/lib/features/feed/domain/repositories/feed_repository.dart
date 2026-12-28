@@ -79,6 +79,44 @@ class PostPhoto {
   }
 }
 
+class PollDraft {
+  PollDraft(List<String> options, this.hours)
+    : options = List.unmodifiable(options.map((s) => s.trim()));
+  final List<String> options;
+  final int hours;
+  String? get error {
+    if (![24, 72, 168].contains(hours) ||
+        options.length < 2 ||
+        options.length > 6 ||
+        options.any((s) => s.isEmpty || s.runes.length > 100) ||
+        options.map((s) => s.toLowerCase()).toSet().length != options.length) {
+      return 'Añade de 2 a 6 opciones diferentes, de hasta 100 caracteres.';
+    }
+    return null;
+  }
+}
+
+typedef PollOption = ({String id, String label, int votes});
+
+class PostPoll {
+  const PostPoll({
+    required this.question,
+    required this.options,
+    required this.closed,
+    this.mine,
+    this.closesAt,
+  });
+  final String question;
+  final List<PollOption> options;
+  final bool closed;
+  final String? mine;
+  final DateTime? closesAt;
+  int get total => options.fold(0, (sum, option) => sum + option.votes);
+  bool get isClosed =>
+      closed || (closesAt != null && !closesAt!.isAfter(DateTime.now()));
+  bool get canVote => !isClosed && mine == null;
+}
+
 class Draft {
   Draft(
     this.body,
@@ -86,14 +124,20 @@ class Draft {
     Set<String> tags, {
     this.communityId,
     this.photo,
+    this.poll,
   }) : tags = Set.unmodifiable(tags);
   final String body;
   final Audience audience;
   final String? communityId;
   final PostPhoto? photo;
+  final PollDraft? poll;
   final Set<String> tags;
 
   String? get error {
+    if (poll != null && body.trim().isEmpty) {
+      return 'Escribe la pregunta de la encuesta.';
+    }
+    if (poll?.error case final message?) return message;
     if ((body.trim().isEmpty && photo == null) ||
         body.trim().runes.length > 5000) {
       return 'Escribe entre 1 y 5000 caracteres.';
@@ -114,7 +158,7 @@ enum Reaction {
   final String label;
 }
 
-enum PostAction { save, reaction, comment }
+enum PostAction { save, reaction, comment, vote }
 
 typedef Comment = ({String author, String text, DateTime createdAt});
 
@@ -124,10 +168,12 @@ class Activity {
     this.reactions = 0,
     this.mine,
     this.saved = false,
+    this.poll,
   });
   final int comments, reactions;
   final Reaction? mine;
   final bool saved;
+  final PostPoll? poll;
 }
 
 abstract interface class FeedRepository {

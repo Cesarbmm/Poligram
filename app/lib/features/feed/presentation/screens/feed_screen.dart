@@ -465,7 +465,12 @@ class PostCard extends ConsumerWidget {
                 label: const Text('Ver evento'),
               ),
             const SizedBox(height: Space.sm),
-            ActivityBar(post.id, detail: !openable, key: ValueKey(post.id)),
+            ActivityBar(
+              post.id,
+              detail: !openable,
+              postBody: post.body,
+              key: ValueKey(post.id),
+            ),
           ],
         ),
       ),

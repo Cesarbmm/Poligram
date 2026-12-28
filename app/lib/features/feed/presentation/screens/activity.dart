@@ -9,6 +9,7 @@ import '../../../../shared/widgets/ui.dart';
 import '../../domain/repositories/feed_repository.dart';
 import '../providers/feed.dart';
 import 'feed_surface.dart';
+import 'poll_panel.dart';
 
 IconData _symbol(Reaction? reaction) => switch (reaction) {
   Reaction.like => Icons.favorite_rounded,
@@ -18,9 +19,10 @@ IconData _symbol(Reaction? reaction) => switch (reaction) {
 };
 
 class ActivityBar extends ConsumerStatefulWidget {
-  const ActivityBar(this.id, {required this.detail, super.key});
+  const ActivityBar(this.id, {required this.detail, this.postBody, super.key});
   final String id;
   final bool detail;
+  final String? postBody;
   @override
   ConsumerState<ActivityBar> createState() => _ActivityBarState();
 }
@@ -77,6 +79,13 @@ class _ActivityBarState extends ConsumerState<ActivityBar> {
           data: (data) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (data.poll case final poll?)
+                PollPanel(
+                  poll: poll,
+                  showQuestion: widget.postBody != poll.question,
+                  busy: busy,
+                  onVote: (id) => send(PostAction.vote, id),
+                ),
               const Divider(height: 1),
               Row(
                 children: [

@@ -21,6 +21,15 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   String? community;
   final tags = <String>{};
   PostPhoto? photo;
+  List<TextEditingController>? options;
+  int durationHours = 24;
+  void clearPoll() {
+    for (final controller in options ?? <TextEditingController>[]) {
+      controller.dispose();
+    }
+    options = null;
+    durationHours = 24;
+  }
 
   Future<void> choosePhoto() async {
     try {
@@ -45,6 +54,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   @override
   void dispose() {
     body.dispose();
+    clearPoll();
     super.dispose();
   }
 
@@ -56,6 +66,9 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       tags,
       communityId: community,
       photo: photo,
+      poll: options == null
+          ? null
+          : PollDraft(options!.map((c) => c.text).toList(), durationHours),
     );
     setState(() => error = draft.error);
     if (error != null) return;
@@ -65,6 +78,7 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       setState(() {
         body.clear();
         photo = null;
+        clearPoll();
         audience = Audience.institution;
         community = null;
         tags.clear();
@@ -275,6 +289,82 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
                     icon: const Icon(Icons.add_photo_alternate_outlined),
                     label: const Text('Añadir foto'),
                   ),
+                if (options == null)
+                  TextButton.icon(
+                    onPressed: () => setState(
+                      () => options = [
+                        TextEditingController(),
+                        TextEditingController(),
+                      ],
+                    ),
+                    icon: const Icon(Icons.poll_outlined),
+                    label: const Text('Añadir encuesta'),
+                  )
+                else ...[
+                  Text('Encuesta', style: theme.textTheme.titleMedium),
+                  const Text(
+                    'El texto de tu publicación será la pregunta. Cada estudiante podrá votar una vez.',
+                  ),
+                  const SizedBox(height: Space.sm),
+                  for (final (index, controller) in options!.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.sm),
+                      child: TextField(
+                        key: ObjectKey(controller),
+                        controller: controller,
+                        maxLength: 100,
+                        readOnly: sending,
+                        decoration: InputDecoration(
+                          labelText: 'Opción ${index + 1}',
+                          suffixIcon: options!.length > 2
+                              ? IconButton(
+                                  tooltip: 'Quitar opción ${index + 1}',
+                                  onPressed: () {
+                                    setState(() => options!.removeAt(index));
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback(
+                                          (_) => controller.dispose(),
+                                        );
+                                  },
+                                  icon: const Icon(Icons.close),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  if (options!.length < 6)
+                    TextButton.icon(
+                      onPressed: () =>
+                          setState(() => options!.add(TextEditingController())),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Añadir opción'),
+                    ),
+                  Text('Duración', style: theme.textTheme.titleMedium),
+                  Wrap(
+                    spacing: Space.sm,
+                    children: [
+                      for (final hours in [24, 72, 168])
+                        _Choice(
+                          label:
+                              '${hours ~/ 24} ${hours == 24 ? "día" : "días"}',
+                          selected: durationHours == hours,
+                          onTap: () => setState(() => durationHours = hours),
+                        ),
+                    ],
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      final previous = options!;
+                      setState(() => options = null);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        for (final controller in previous) {
+                          controller.dispose();
+                        }
+                      });
+                    },
+                    child: const Text('Quitar encuesta'),
+                  ),
+                ],
                 if (error != null) InlineError(error!),
                 const SizedBox(height: Space.md),
                 FilledButton(

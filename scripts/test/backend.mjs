@@ -284,6 +284,24 @@ export async function verifyStack(stack) {
   assert.ok((await request(status, download, {token: player.access_token})).ok);
   assert.equal((await request(status, download, {token: outsider.access_token})).ok, false);
 
+  const pollDraft={body:'¿Cuándo estudiamos?',audience:'institution',poll:{hours:24,options:['Lunes','Martes']}};
+  const pollPost=await publish(pollDraft);
+  const pollFor = (session,id=pollPost)=>rpc(status,'poll_results',session,{target_id:id});
+  const poll = await pollFor(newcomer);
+  assert.equal(poll.options.length,2);
+  const [first,second]=poll.options;
+  const vote=(session,option,id=pollPost)=>rpc(status,'vote_post_poll',session,{target_id:id,option_value:option});
+  await vote(newcomer,first.id);
+  await vote(newcomer,first.id);
+  assert.equal((await pollFor(newcomer)).mine,first.id);
+  assert.equal((await pollFor(player)).options[0].votes,1);
+  const denyVote=async(session,option,id=pollPost)=>assert.equal((await request(status,'/rest/v1/rpc/vote_post_poll',as(session,{target_id:id,option_value:option}))).ok,false);
+  await denyVote(newcomer,second.id);
+  await denyVote(player,randomUUID());
+  const privatePoll=await publish({...pollDraft,audience:'self'});
+  await denyVote(outsider,first.id,privatePoll);
+  assert.equal(await pollFor(outsider,privatePoll),null);
+  await denyPublish({...pollDraft,poll:{hours:24,options:['Igual','igual']}});
   const clients = [player, friend, outsider].map((session) => realtime(status, session, conversationId));
   try {
     await Promise.all(clients.map((client) => client.ready));

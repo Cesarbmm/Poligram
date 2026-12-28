@@ -61,6 +61,8 @@ class SupabaseFeed implements FeedRepository {
           'draft': {
             'body': draft.body.trim().isEmpty ? 'Foto' : draft.body.trim(),
             'photo': ?path,
+            if (draft.poll case final poll?)
+              'poll': {'options': poll.options, 'hours': poll.hours},
             'audience': draft.audience.name,
             'community_id': draft.communityId,
             'tags': draft.tags.toList(),
@@ -88,7 +90,28 @@ class SupabaseFeed implements FeedRepository {
       comments: row['comments'],
       reactions: row['reactions'],
       saved: row['saved'],
+      poll: decodePoll(row['poll'] as Map?),
       mine: row['mine'] == null ? null : Reaction.values.byName(row['mine']),
+    );
+  }
+
+  static PostPoll? decodePoll(Map? row) {
+    if (row == null) return null;
+    return PostPoll(
+      question: row['question'],
+      closed: row['closed'],
+      mine: row['mine'],
+      closesAt: row['closes_at'] == null
+          ? null
+          : DateTime.parse(row['closes_at']).toUtc(),
+      options: List<PollOption>.unmodifiable([
+        for (final o in row['options'] as List)
+          (
+            id: o['id'] as String,
+            label: o['label'] as String,
+            votes: o['votes'] as int,
+          ),
+      ]),
     );
   }
 
@@ -113,6 +136,13 @@ class SupabaseFeed implements FeedRepository {
 
   @override
   Future<void> interact(String id, PostAction action, String value) async {
+    if (action == PostAction.vote) {
+      await _client.rpc(
+        'vote_post_poll',
+        params: {'target_id': id, 'option_value': value},
+      );
+      return;
+    }
     await _client.rpc(
       'interact_post',
       params: {'target_id': id, 'action': action.name, 'value': value},

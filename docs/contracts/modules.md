@@ -52,3 +52,5 @@ publish_post(draft) obtiene el autor de Auth, valida audiencia y pertenencia y g
 post_activity consulta totales visibles y estado personal con RLS. interact_post valida el acceso al escribir. Cada cuenta tiene una reacción editable y un guardado privado por publicación. Los comentarios se muestran del más reciente al más antiguo.
 
 El selector Android valida tipo y tamaño antes de la subida a post-media. publish_post exige que el objeto privado sea propio y vincula su ruta, tamaño y tipo desde Storage. Se permite limpiar solo objetos propios pendientes. El lector solicita un enlace de 60 segundos bajo RLS.
+
+`publish_post` admite `poll: {options, hours}` (de 2 a 6 opciones distintas; 24, 72 o 168 horas). `post_activity` incluye `poll` para las publicaciones que la tienen. `poll_results(target_id)` devuelve opciones, totales autorizados y voto personal; `vote_post_poll(target_id, option_value)` acepta un único voto por cuenta y comprueba audiencia, opción y cierre en el servidor.
