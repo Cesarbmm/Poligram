@@ -1,0 +1,176 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:poligram/app/theme/appearance.dart';
+import 'package:poligram/features/auth/domain/repositories/account_repository.dart';
+import 'package:poligram/features/auth/presentation/providers/account.dart';
+import 'package:poligram/features/communities/domain/repositories/community_repository.dart';
+import 'package:poligram/features/feed/domain/repositories/feed_repository.dart';
+import 'package:poligram/features/feed/presentation/providers/feed.dart';
+import 'package:poligram/main.dart';
+import 'package:timezone/data/latest.dart' as tz;
+
+import 'navigation_test.dart' show TestAccounts;
+import 'm2_feed_test.dart' show Reader;
+
+class Campus extends Reader {
+  final posts = [
+    FeedPost(
+      id: 'uno',
+      authorId: 'ana',
+      author: 'Ana Torres',
+      body: '¿Alguien se apunta a estudiar cálculo mañana? Nos vemos a las 10 en la biblioteca central.',
+      publishedAt: DateTime.utc(2026, 12, 14, 15, 30),
+      tags: const ['Matemática', 'Grupos de estudio'],
+    ),
+    FeedPost(
+      id: 'dos',
+      authorId: 'leo',
+      author: 'Leo Salas',
+      body: '¡Trae tu primer proyecto de robótica! El taller está abierto a todas las carreras.',
+      publishedAt: DateTime.utc(2026, 12, 13, 18),
+      audience: Audience.friends,
+      eventId: 'taller',
+      event: (
+        id: 'taller',
+        communityId: 'club',
+        title: 'Taller de robótica',
+        location: 'Laboratorio 3',
+        startsAt: DateTime.utc(2026, 12, 18, 20),
+        endsAt: DateTime.utc(2026, 12, 18, 22),
+        capacity: 30,
+        status: EventStatus.scheduled,
+      ),
+    ),
+  ];
+  final replies = <Comment>[
+    (
+      author: 'Mateo Ruiz',
+      text: '¡Voy! Llevo los ejercicios de integrales.',
+      createdAt: DateTime.utc(2026, 12, 14, 16),
+    ),
+    (
+      author: 'Ana Torres',
+      text: 'Perfecto, nos vemos en el segundo piso.',
+      createdAt: DateTime.utc(2026, 12, 14, 16, 10),
+    ),
+  ];
+  @override
+  Future<List<FeedPost>> rankedFeed({
+    int limit = 20,
+    int offset = 0,
+    String? snapshot,
+    FeedSection section = FeedSection.recommended,
+  }) async => posts.toList();
+  @override
+  Future<FeedPost?> findPost(String id) async =>
+      posts.firstWhere((p) => p.id == id);
+  @override
+  Future<Activity> activity(String id) async => Activity(
+    comments: id == 'uno' ? replies.length : 0,
+    reactions: id == 'uno' ? 8 : 3,
+    mine: id == 'uno' ? Reaction.support : null,
+    saved: id == 'dos',
+  );
+  @override
+  Future<List<Comment>> comments(String id, int limit) async =>
+      replies.reversed.take(limit).toList();
+}
+
+Future<void> capture(WidgetTester tester, String name) async {
+  final folder = Platform.environment['M2_CAPTURES'];
+  if (folder == null) return;
+  await tester.pumpAndSettle();
+  for (final element in find.byType(Image).evaluate()) {
+    final widget = element.widget as Image;
+    await tester.runAsync(() => precacheImage(widget.image, element));
+  }
+  await tester.pumpAndSettle();
+  final box = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(const ValueKey('capture')),
+  );
+  await tester.runAsync(() async {
+    final image = await box.toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    await Directory(folder).create(recursive: true);
+    await File('$folder/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
+Future<void> showCampus(
+  WidgetTester tester,
+  ThemeMode mode,
+  Campus repo,
+) async {
+  const profile = AccountProfile(
+    'self',
+    'Estudiante',
+    'estudiante',
+    'career',
+    4,
+    true,
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        accountRepository.overrideWithValue(TestAccounts(profile)),
+        initialAppearance.overrideWithValue(mode),
+        feedRepository.overrideWithValue(repo),
+        interests.overrideWith(
+          (_) async => const [
+            Interest('1', 'Matemática', 'academic'),
+            Interest('2', 'Programación', 'academic'),
+            Interest('3', 'Música', 'culture'),
+          ],
+        ),
+      ],
+      child: const RepaintBoundary(
+        key: ValueKey('capture'),
+        child: PoligramApp(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() async {
+    tz.initializeTimeZones();
+    for (final (family, asset) in [
+      ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
+      ('Roboto', 'assets/fonts/dmsans.ttf'),
+    ]) {
+      await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
+    }
+  });
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('Inicio, detalle y crear en ${mode.name}', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await showCampus(tester, mode, Campus());
+      expect(find.text('Ana Torres'), findsWidgets);
+      await capture(tester, 'inicio-${mode.name}');
+      await tester.tap(find.textContaining('estudiar cálculo').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('integrales'), findsOneWidget);
+      await capture(tester, 'detalle-${mode.name}');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Crear'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).first,
+        '¿Quién se anima a formar un grupo de estudio para el parcial de cálculo?',
+      );
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await capture(tester, 'crear-${mode.name}');
+    });
+  }
+}

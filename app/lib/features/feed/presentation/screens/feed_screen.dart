@@ -8,6 +8,7 @@ import '../../../../shared/widgets/ui.dart';
 import '../../domain/repositories/feed_repository.dart';
 import '../providers/feed.dart';
 import 'activity.dart';
+import 'feed_surface.dart';
 
 class FeedScreen extends ConsumerWidget {
   const FeedScreen({super.key});
@@ -15,62 +16,168 @@ class FeedScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final section = ref.watch(feedSection);
-    return Column(
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final value in FeedSection.values)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(
-                    label: Text(value.label),
-                    selected: value == section,
-                    onSelected: (_) =>
-                        ref.read(feedSection.notifier).select(value),
+    return FeedSurface(
+      child: Column(
+        children: [
+          _Sections(section, onSelect: ref.read(feedSection.notifier).select),
+          Expanded(
+            child: ref
+                .watch(feed)
+                .when(
+                  loading: () => const Center(
+                    child: CircularProgressIndicator(
+                      semanticsLabel: 'Cargando publicaciones',
+                    ),
+                  ),
+                  error: (_, _) => FeatureState(
+                    'No pudimos cargar Inicio',
+                    'Revisa tu conexión.',
+                    onRetry: () => ref.invalidate(feed),
+                  ),
+                  data: (posts) => RefreshIndicator(
+                    onRefresh: () {
+                      ref.invalidate(activity);
+                      return ref.refresh(feed.future);
+                    },
+                    child: posts.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [_EmptyFeed(section)],
+                          )
+                        : _Pages(posts, key: ObjectKey(posts)),
                   ),
                 ),
-            ],
           ),
-        ),
-        Expanded(
-          child: ref
-              .watch(feed)
-              .when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (_, _) => FeatureState(
-                  'No pudimos cargar Inicio',
-                  'Revisa tu conexión.',
-                  onRetry: () => ref.invalidate(feed),
+        ],
+      ),
+    );
+  }
+}
+
+class _Sections extends StatelessWidget {
+  const _Sections(this.section, {required this.onSelect});
+  final FeedSection section;
+  final ValueChanged<FeedSection> onSelect;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scroll =
+            box.maxWidth <
+            360 * MediaQuery.textScalerOf(context).scale(14) / 14;
+        Widget tab(FeedSection value) {
+          final selected = section == value;
+          final button = Semantics(
+            selected: selected,
+            button: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => onSelect(value),
+              child: Container(
+                alignment: Alignment.center,
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.md,
+                  vertical: Space.sm,
                 ),
-                data: (posts) => RefreshIndicator(
-                  onRefresh: () {
-                    ref.invalidate(activity);
-                    return ref.refresh(feed.future);
-                  },
-                  child: posts.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            FeatureState(
-                              switch (section) {
-                                FeedSection.recommended =>
-                                  'Tu inicio está vacío',
-                                FeedSection.friends =>
-                                  'Sin publicaciones de amigos',
-                                FeedSection.saved => 'Aún no tienes guardados',
-                              },
-                              'Las publicaciones que puedas ver aparecerán aquí.',
-                              icon: Icons.dynamic_feed_outlined,
-                            ),
-                          ],
-                        )
-                      : _Pages(posts, key: ObjectKey(posts)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      value.label,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: selected
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: Space.xs),
+                    AnimatedContainer(
+                      duration: feedMotion(context),
+                      height: 3,
+                      width: selected ? 28 : 0,
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-        ),
-      ],
+            ),
+          );
+          return scroll ? button : Expanded(child: button);
+        }
+
+        final tabs = Row(
+          mainAxisSize: scroll ? MainAxisSize.min : MainAxisSize.max,
+          children: [for (final item in FeedSection.values) tab(item)],
+        );
+        return scroll
+            ? SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: tabs,
+              )
+            : tabs;
+      },
+    );
+  }
+}
+
+class _EmptyFeed extends StatelessWidget {
+  const _EmptyFeed(this.section);
+  final FeedSection section;
+  @override
+  Widget build(BuildContext context) {
+    final (title, hint) = switch (section) {
+      FeedSection.recommended => (
+        'Tu inicio está vacío',
+        'Comparte una idea con la comunidad de la EPN.',
+      ),
+      FeedSection.friends => (
+        'Sin publicaciones de amigos',
+        'Aquí aparecerá lo que compartan tus amigos contigo.',
+      ),
+      FeedSection.saved => (
+        'Aún no tienes guardados',
+        'Toca el marcador de una publicación para volver a leerla aquí.',
+      ),
+    };
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(Space.xxl),
+      child: Column(
+        children: [
+          Image.asset(
+            'assets/mascot/rest.png',
+            height: 108,
+            excludeFromSemantics: true,
+          ),
+          const SizedBox(height: Space.lg),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: Space.sm),
+          Text(
+            hint,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (section == FeedSection.recommended) ...[
+            const SizedBox(height: Space.lg),
+            FilledButton(
+              onPressed: () => context.go('/crear'),
+              child: const Text('Crear publicación'),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -117,7 +224,7 @@ class _PagesState extends ConsumerState<_Pages> {
   @override
   Widget build(BuildContext context) => ListView.separated(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(Space.lg),
+    padding: const EdgeInsets.fromLTRB(Space.md, Space.xs, Space.md, Space.lg),
     itemCount: posts.length + (more ? 1 : 0),
     separatorBuilder: (_, _) => const SizedBox(height: Space.md),
     itemBuilder: (_, index) => index < posts.length
@@ -136,25 +243,27 @@ class PostDetailScreen extends ConsumerWidget {
   final String postId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
-      .watch(postDetails(postId))
-      .when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => FeatureState(
-          'Publicación no disponible',
-          'Revisa tu conexión.',
-          onRetry: () => ref.invalidate(postDetails(postId)),
+  Widget build(BuildContext context, WidgetRef ref) => FeedSurface(
+    child: ref
+        .watch(postDetails(postId))
+        .when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => FeatureState(
+            'Publicación no disponible',
+            'Revisa tu conexión.',
+            onRetry: () => ref.invalidate(postDetails(postId)),
+          ),
+          data: (post) => post == null
+              ? const FeatureState(
+                  'Publicación no disponible',
+                  'No tienes acceso a esta publicación.',
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(Space.lg),
+                  children: [PostCard(post)],
+                ),
         ),
-        data: (post) => post == null
-            ? const FeatureState(
-                'Publicación no disponible',
-                'No tienes acceso a esta publicación.',
-              )
-            : ListView(
-                padding: const EdgeInsets.all(Space.lg),
-                children: [PostCard(post)],
-              ),
-      );
+  );
 }
 
 String _eventTime(BuildContext context, DateTime value) {
@@ -181,70 +290,180 @@ class PostCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: StudentAvatar(post.author),
-              title: Text(post.author, style: theme.textTheme.titleMedium),
-              subtitle: Text(
-                '${localizations.formatShortDate(date)} · ${post.audience.label}',
-              ),
-              visualDensity: VisualDensity.standard,
+            InkWell(
               onTap: () => context.push('/personas/${post.authorId}'),
-            ),
-            const SizedBox(height: Space.sm),
-            if (post.body.isNotEmpty)
-              Text(post.body, style: theme.textTheme.bodyLarge),
-            if (post.tags.isNotEmpty)
-              Wrap(
-                spacing: Space.sm,
-                children: [for (final tag in post.tags) Chip(label: Text(tag))],
-              ),
-            if (post.photoPath case final path?) ...[
-              const SizedBox(height: Space.md),
-              ref
-                  .watch(postPhoto(path))
-                  .when(
-                    loading: () => const LinearProgressIndicator(),
-                    error: (_, _) => TextButton.icon(
-                      onPressed: () => ref.invalidate(postPhoto(path)),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Volver a cargar foto'),
-                    ),
-                    data: (uri) => ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        uri.toString(),
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        semanticLabel: 'Foto de la publicación',
-                        errorBuilder: (_, _, _) => TextButton(
-                          onPressed: () => ref.invalidate(postPhoto(path)),
-                          child: const Text('Volver a cargar foto'),
-                        ),
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    StudentAvatar(post.author),
+                    const SizedBox(width: Space.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(post.author, style: theme.textTheme.titleMedium),
+                          const SizedBox(height: Space.xs),
+                          DefaultTextStyle(
+                            style: theme.textTheme.bodySmall!.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            child: Wrap(
+                              spacing: Space.sm,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(localizations.formatShortDate(date)),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      audienceIcon(post.audience),
+                                      size: 16,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: Space.xs),
+                                    Flexible(child: Text(post.audience.label)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-            ],
-            if (post.event case final event?)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(event.title),
-                subtitle: Text(
-                  '${event.location} · ${_eventTime(context, event.startsAt)}',
+                  ],
                 ),
               ),
-            if (post.eventId case final id?)
+            ),
+            const SizedBox(height: Space.sm),
+            Semantics(
+              button: openable,
+              label: openable ? 'Ver publicación' : null,
+              child: InkWell(
+                onTap: openable
+                    ? () => context.push('/publicaciones/${post.id}')
+                    : null,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(minHeight: 48),
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (post.body.isNotEmpty)
+                        Text(
+                          post.body,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            height: 1.45,
+                          ),
+                        ),
+                      if (post.photoPath case final path?) ...[
+                        const SizedBox(height: Space.md),
+                        ref
+                            .watch(postPhoto(path))
+                            .when(
+                              loading: () => const LinearProgressIndicator(),
+                              error: (_, _) => TextButton.icon(
+                                onPressed: () =>
+                                    ref.invalidate(postPhoto(path)),
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Volver a cargar foto'),
+                              ),
+                              data: (uri) => ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.network(
+                                  uri.toString(),
+                                  fit: BoxFit.cover,
+                                  width: double.infinity,
+                                  semanticLabel: 'Foto de la publicación',
+                                  errorBuilder: (_, _, _) => TextButton(
+                                    onPressed: () =>
+                                        ref.invalidate(postPhoto(path)),
+                                    child: const Text('Volver a cargar foto'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                      ],
+                      if (post.tags.isNotEmpty) ...[
+                        const SizedBox(height: Space.sm),
+                        Wrap(
+                          spacing: Space.md,
+                          runSpacing: Space.xs,
+                          children: [
+                            for (final tag in post.tags)
+                              Text(
+                                '#$tag',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (post.event case final event?) ...[
+              const SizedBox(height: Space.md),
+              Material(
+                color: theme.colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  onTap: () => context.push('/eventos/${event.id}'),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.md),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.calendar_month_rounded,
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: Space.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                event.title,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                ),
+                              ),
+                              const SizedBox(height: Space.xs),
+                              Text(
+                                '${_eventTime(context, event.startsAt)}\n${event.location}',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          semanticLabel: 'Ver evento',
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (post.eventId case final id?)
               TextButton.icon(
                 onPressed: () => context.push('/eventos/$id'),
                 icon: const Icon(Icons.event_outlined),
                 label: const Text('Ver evento'),
               ),
+            const SizedBox(height: Space.sm),
             ActivityBar(post.id, detail: !openable, key: ValueKey(post.id)),
-            if (openable)
-              TextButton(
-                onPressed: () => context.push('/publicaciones/${post.id}'),
-                child: const Text('Ver publicación'),
-              ),
           ],
         ),
       ),
