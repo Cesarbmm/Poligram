@@ -244,6 +244,17 @@ export async function verifyStack(stack) {
   const conversationId = fixtureId('conversation', 1);
   const affected = '/rest/v1/messages?conversation_id=eq.' + conversationId;
   assert.deepEqual(await json(status, affected, { token: outsider.access_token }), []);
+  const publish = (draft) => rpc(status, 'publish_post', player, { draft });
+  const published = await publish({ body: '  Hola EPN  ', audience: 'institution', tags: [topics[0].id] });
+  const [visible] = await rpc(status, 'feed_page', newcomer, { target_post: published });
+  assert.equal(visible.body, 'Hola EPN');
+  assert.deepEqual(visible.tags, [topics[0].name]);
+  const privatePost = await publish({ body: 'Borrador privado', audience: 'self' });
+  assert.deepEqual(await rpc(status, 'feed_page', outsider, { target_post: privatePost }), []);
+  const denyPublish = async (draft) => assert.equal((await request(status, '/rest/v1/rpc/publish_post', as(player, { draft }))).ok, false);
+  await denyPublish({ body: ' ', audience: 'friends' });
+  await denyPublish({ body: 'Prueba', audience: 'community', community_id: randomUUID() });
+
   const clients = [player, friend, outsider].map((session) => realtime(status, session, conversationId));
   try {
     await Promise.all(clients.map((client) => client.ready));

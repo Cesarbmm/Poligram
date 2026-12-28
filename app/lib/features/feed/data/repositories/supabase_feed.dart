@@ -7,6 +7,37 @@ class SupabaseFeed implements FeedRepository {
   SupabaseFeed(this._client);
   final SupabaseClient _client;
 
+  @override
+  Future<List<CommunityChoice>> memberships() async {
+    final rows = await _client
+        .from('community_members')
+        .select('community_id,communities!inner(name)')
+        .eq('user_id', _client.auth.currentUser!.id);
+    return [
+      for (final row in rows)
+        (
+          id: row['community_id'] as String,
+          name: row['communities']['name'] as String,
+        ),
+    ];
+  }
+
+  @override
+  Future<String> publish(Draft draft) async {
+    if (draft.error != null) throw ArgumentError(draft.error);
+    return _client.rpc<String>(
+      'publish_post',
+      params: {
+        'draft': {
+          'body': draft.body.trim(),
+          'audience': draft.audience.name,
+          'community_id': draft.communityId,
+          'tags': draft.tags.toList(),
+        },
+      },
+    );
+  }
+
   static FeedPost decode(Map<String, dynamic> row) {
     final event = row['event'] as Map?;
     return FeedPost(

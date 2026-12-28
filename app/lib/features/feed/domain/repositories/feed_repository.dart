@@ -46,7 +46,30 @@ class FeedPost {
   final String? photoPath;
 }
 
+typedef CommunityChoice = ({String id, String name});
+
+class Draft {
+  Draft(this.body, this.audience, Set<String> tags, {this.communityId})
+    : tags = Set.unmodifiable(tags);
+  final String body;
+  final Audience audience;
+  final String? communityId;
+  final Set<String> tags;
+
+  String? get error {
+    if (body.trim().isEmpty || body.trim().runes.length > 5000) {
+      return 'Escribe entre 1 y 5000 caracteres.';
+    }
+    if (audience == Audience.community && communityId == null) {
+      return 'Selecciona una comunidad.';
+    }
+    return null;
+  }
+}
+
 abstract interface class FeedRepository {
+  Future<List<CommunityChoice>> memberships();
+  Future<String> publish(Draft draft);
   Future<List<FeedPost>> rankedFeed({
     int limit = 20,
     int offset = 0,

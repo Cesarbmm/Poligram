@@ -44,3 +44,7 @@
 Un autor conserva el detalle de publicaciones y fotos según audiencia. Los eventos concluidos salen del feed recomendado y se consultarán desde un historial explícito. Sus detalles siguen bajo las reglas de membresía y bloqueo.
 
 Una sesión en recuperación solo puede cambiar de clave o cancelarse. Durante el alta se puede regresar a pasos previos y el servidor determina hasta dónde avanzar. La pantalla de finalización solo se muestra tras guardar el onboarding. Al editar intereses, M1 invalida `recommendationRevision` para renovar `ranked_feed` y `recommend_people` en las ramas que ya están abiertas.
+
+### Crear en M2
+
+publish_post(draft) obtiene el autor de Auth, valida audiencia y pertenencia y guarda texto y etiquetas en una sola transacción. Devuelve el UUID para abrir el detalle. No concede escritura directa en las tablas. Las etiquetas son opcionales.

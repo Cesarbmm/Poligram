@@ -22,6 +22,30 @@ class SectionController extends Notifier<FeedSection> {
 final feedSection = NotifierProvider<SectionController, FeedSection>(
   SectionController.new,
 );
+final memberships = FutureProvider.autoDispose((ref) {
+  ref.watch(account.select((a) => a.value?.profile?.id));
+  return ref.watch(feedRepository).memberships();
+});
+
+class Publisher extends Notifier<bool> {
+  @override
+  bool build() => false;
+  Future<String?> send(Draft draft) async {
+    if (state || draft.error != null) return null;
+    state = true;
+    try {
+      final id = await ref.read(feedRepository).publish(draft);
+      if (!ref.mounted) return null;
+      ref.read(feedSection.notifier).select(FeedSection.recommended);
+      ref.invalidate(feed);
+      return id;
+    } finally {
+      if (ref.mounted) state = false;
+    }
+  }
+}
+
+final publisher = NotifierProvider.autoDispose<Publisher, bool>(Publisher.new);
 const pageSize = 20;
 final feed = FutureProvider.autoDispose((ref) {
   ref.watch(account.select((value) => value.value?.profile?.id));

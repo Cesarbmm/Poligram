@@ -6,11 +6,19 @@ import 'package:poligram/features/feed/data/repositories/supabase_feed.dart';
 import 'package:poligram/features/feed/domain/repositories/feed_repository.dart';
 import 'package:poligram/features/feed/presentation/providers/feed.dart';
 import 'package:poligram/features/feed/presentation/screens/feed_screen.dart';
+import 'package:poligram/features/feed/presentation/screens/create_screen.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 import 'navigation_test.dart' show TestAccounts;
 
 class Reader implements FeedRepository {
+  Draft? sent;
+  @override
+  Future<String> publish(Draft draft) async {
+    sent = draft;
+    throw StateError('sin conexión');
+  }
+
   final calls = <int>[];
   @override
   Future<List<FeedPost>> rankedFeed({
@@ -40,6 +48,28 @@ class Reader implements FeedRepository {
 }
 
 void main() {
+  testWidgets('editor valida y conserva texto y audiencia tras fallo', (
+    tester,
+  ) async {
+    final repo = Reader();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [feedRepository.overrideWithValue(repo)],
+        child: const MaterialApp(home: Scaffold(body: CreateScreen())),
+      ),
+    );
+    await tester.tap(find.text('Publicar'));
+    await tester.pumpAndSettle();
+    expect(repo.sent, isNull);
+    await tester.enterText(find.byType(TextField), 'Prueba');
+    await tester.tap(find.text('Solo yo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Publicar'));
+    await tester.pumpAndSettle();
+    expect(repo.sent?.audience, Audience.self);
+    expect(find.text('Prueba'), findsOneWidget);
+    expect(find.textContaining('No se pudo publicar'), findsOneWidget);
+  });
   setUpAll(tz.initializeTimeZones);
   test('separar audiencia y etiquetas', () {
     final post = SupabaseFeed.decode({

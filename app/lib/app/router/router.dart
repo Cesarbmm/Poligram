@@ -14,6 +14,7 @@ import '../../features/auth/presentation/screens/preferences_screen.dart';
 import '../../features/auth/presentation/screens/verify_screen.dart';
 import '../../features/auth/presentation/screens/welcome.dart';
 import '../../features/communities/presentation/screens/community_screen.dart';
+import '../../features/feed/presentation/screens/create_screen.dart';
 import '../../features/feed/presentation/screens/feed_screen.dart';
 import '../../features/messaging/presentation/screens/messaging_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
@@ -161,18 +162,7 @@ final router = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [_route('/explorar', const DiscoveryScreen())],
           ),
-          StatefulShellBranch(
-            routes: [
-              _route(
-                '/crear',
-                const FeatureState(
-                  'Creación de publicaciones',
-                  'El editor de publicaciones y encuestas estará disponible en una próxima fase.',
-                  icon: Icons.add_box_outlined,
-                ),
-              ),
-            ],
-          ),
+          StatefulShellBranch(routes: [_route('/crear', const CreateScreen())]),
           StatefulShellBranch(
             routes: [_route('/comunidad', const CommunityScreen())],
           ),
