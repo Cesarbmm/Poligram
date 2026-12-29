@@ -64,6 +64,8 @@ La migración incremental `20261229120000_m2_refinement.sql` conserva el ERD exi
 
 La pregunta de `polls.question` se valida de forma independiente del cuerpo del post; se mantienen las claves y la política de voto. El RPC de edición utiliza `auth.uid()`, exige acceso y autoría y actualiza únicamente `posts.body`. La publicación del evento usa las relaciones existentes entre EVENT, COMMUNITY y POST: el organizador pertenece a la comunidad, se comprueba la vigencia, y el evento y su anuncio se crean de forma atómica. No cambia la política de lectura ni la reserva existente.
 
+La migración `20261229175100_m2_event_announcement.sql` preserva la comunidad de los anuncios de eventos públicos con audiencia institucional. La excepción a la restricción de audiencia solo se permite si existe un evento vinculado, cuya comunidad coincide por clave foránea. Las publicaciones ordinarias, la visibilidad de eventos privados y RLS conservan sus reglas.
+
 ## Disponibilidad del nickname
 
 La migración `20261212210903_nickname_availability.sql` añade una consulta booleana sobre la clave única `profiles.nickname`. El RPC público es invocador. El auxiliar privado con privilegios y `search_path` vacío exige `private.is_verified()`, identifica al usuario mediante `auth.uid()` y no devuelve datos de otros perfiles. Solo `authenticated` recibe ejecución. No cambia la visibilidad de filas de perfiles.
