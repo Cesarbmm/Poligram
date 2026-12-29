@@ -110,6 +110,58 @@ abstract final class FeedStyle {
   static const maxWidth = 680.0;
 }
 
+// Event art uses a dark, legible canvas in both app themes. The accents are
+// scoped to M2 and never change the colors used by onboarding or navigation.
+enum EventVisualKind { sports, study, celebration, technology, general }
+
+typedef EventBannerTone = ({
+  String label,
+  IconData icon,
+  Color start,
+  Color end,
+  Color accent,
+});
+
+EventBannerTone eventBannerTone(EventVisualKind kind) => switch (kind) {
+  EventVisualKind.sports => (
+    label: 'Deportes',
+    icon: Icons.sports_soccer_rounded,
+    start: const Color(0xff102b26),
+    end: const Color(0xff175746),
+    accent: const Color(0xff8ef4bc),
+  ),
+  EventVisualKind.study => (
+    label: 'Estudios',
+    icon: Icons.menu_book_rounded,
+    start: const Color(0xff15274b),
+    end: const Color(0xff23497b),
+    accent: const Color(0xffb2c9ff),
+  ),
+  EventVisualKind.celebration => (
+    label: 'Cultura y fiesta',
+    icon: Icons.celebration_rounded,
+    start: const Color(0xff361a48),
+    end: const Color(0xff612d54),
+    accent: const Color(0xffffb4d5),
+  ),
+  EventVisualKind.technology => (
+    label: 'Tecnología',
+    icon: Icons.memory_rounded,
+    start: const Color(0xff102941),
+    end: const Color(0xff16485c),
+    accent: const Color(0xff87e9ec),
+  ),
+  EventVisualKind.general => (
+    label: 'Evento universitario',
+    icon: Icons.event_rounded,
+    start: const Color(0xff15274b),
+    end: const Color(0xff273d71),
+    accent: const Color(0xffc4d1ff),
+  ),
+};
+
+const eventBannerInk = Color(0xfffaf9f6);
+
 ThemeData poligramFeedTheme(ThemeData base) {
   final c = base.colorScheme;
   final text = base.textTheme.apply(fontFamily: 'DM Sans');

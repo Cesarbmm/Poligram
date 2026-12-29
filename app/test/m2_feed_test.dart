@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:poligram/app/theme/poligram_theme.dart';
 import 'package:poligram/features/auth/presentation/providers/account.dart';
 import 'package:poligram/features/communities/domain/repositories/community_repository.dart';
 import 'package:poligram/features/feed/data/repositories/supabase_feed.dart';
@@ -15,6 +16,7 @@ import 'package:poligram/features/feed/presentation/screens/activity.dart';
 import 'package:poligram/features/feed/presentation/screens/poll_panel.dart';
 import 'package:poligram/features/feed/presentation/screens/create_screen.dart';
 import 'package:poligram/features/feed/presentation/screens/event_screen.dart';
+import 'package:poligram/features/feed/presentation/screens/reaction_picker.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 import 'navigation_test.dart' show TestAccounts;
@@ -297,20 +299,116 @@ void main() {
     expect(find.byTooltip('Quitar de guardados'), findsOneWidget);
     await tester.tap(find.byTooltip('Reaccionar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Me encanta'));
+    await tester.tap(find.byTooltip('Me encanta'));
     await tester.pumpAndSettle();
     expect(repo.current.mine, Reaction.love);
     await tester.tap(find.byTooltip('Reaccionar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Me divierte'));
+    await tester.tap(find.byTooltip('Me divierte'));
     await tester.pumpAndSettle();
     expect(repo.current.mine, Reaction.funny);
     await tester.tap(find.byTooltip('Reaccionar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Quitar reacción'));
+    await tester.tap(find.byTooltip('Me divierte'));
     await tester.pumpAndSettle();
     expect(repo.current.mine, isNull);
   });
+  testWidgets(
+    'seis reacciones flotantes de 48 dp, fila horizontal y retiro histórico',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      String? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: poligramTheme(Brightness.dark),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomLeft,
+              child: ReactionControl(
+                data: const Activity(mine: Reaction.support, reactions: 1),
+                busy: false,
+                onSelect: (value) => picked = value,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Reaccionar'));
+      await tester.pumpAndSettle();
+      final tray = find.byKey(const ValueKey('reaction-tray'));
+      expect(tray, findsOneWidget);
+      final labels = [
+        'Me gusta',
+        'Me encanta',
+        'Me divierte',
+        'Me sorprende',
+        'Me entristece',
+        'Me enfada',
+      ];
+      final centers = [
+        for (final label in labels) tester.getCenter(find.byTooltip(label)),
+      ];
+      expect(centers.map((c) => c.dy).toSet().length, 1);
+      for (var index = 1; index < centers.length; index++) {
+        expect(
+          centers[index].dx - centers[index - 1].dx,
+          greaterThanOrEqualTo(48),
+        );
+      }
+      expect(find.byTooltip('Apoyo'), findsNothing);
+      expect(find.byTooltip('Celebro'), findsNothing);
+      expect(
+        tester.getRect(tray).bottom,
+        lessThan(
+          tester.getRect(find.byTooltip('Reaccionar', skipOffstage: false)).top,
+        ),
+      );
+      await tester.tap(find.text('Quitar reacción anterior'));
+      await tester.pumpAndSettle();
+      expect(picked, '');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('los temas de eventos se reconocen y conservan contraste', () {
+    expect(
+      eventVisualKind('Campeonato de fútbol', 'Campus'),
+      EventVisualKind.sports,
+    );
+    expect(
+      eventVisualKind('Grupo de estudio', 'Biblioteca'),
+      EventVisualKind.study,
+    );
+    expect(
+      eventVisualKind('Fiesta universitaria', 'Auditorio'),
+      EventVisualKind.celebration,
+    );
+    expect(
+      eventVisualKind('Taller de robótica', 'Laboratorio'),
+      EventVisualKind.technology,
+    );
+    expect(eventVisualKind('Encuentro EPN', 'Campus'), EventVisualKind.general);
+    for (final kind in EventVisualKind.values) {
+      final tone = eventBannerTone(kind);
+      for (final background in [tone.start, tone.end]) {
+        for (final foreground in [eventBannerInk, tone.accent]) {
+          expect(
+            (foreground.computeLuminance() + .05) /
+                (background.computeLuminance() + .05),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      }
+    }
+  });
+
   test('filtra tamaño y firma antes de enviar a Storage', () {
     expect(() => PostPhoto(Uint8List(5242881)), throwsFormatException);
     expect(() => PostPhoto(Uint8List(40)), throwsFormatException);
