@@ -17,7 +17,7 @@ import 'package:poligram/main.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 import 'navigation_test.dart' show TestAccounts;
-import 'm2_feed_test.dart' show Reader;
+import 'm2_feed_test.dart' show Reader, EventsForTest;
 
 class Campus extends Reader {
   @override
@@ -35,6 +35,21 @@ class Campus extends Reader {
       ),
     );
     return 'nuevo';
+  }
+
+  @override
+  Future<void> editPost(String id, String body) async {
+    final index = posts.indexWhere((p) => p.id == id && p.authorId == 'self');
+    if (index < 0) throw StateError('No autorizado');
+    final old = posts[index];
+    posts[index] = FeedPost(
+      id: old.id,
+      authorId: old.authorId,
+      author: old.author,
+      body: body,
+      publishedAt: old.publishedAt,
+      audience: old.audience,
+    );
   }
 
   @override
@@ -142,8 +157,9 @@ Future<void> capture(WidgetTester tester, String name) async {
 Future<void> showCampus(
   WidgetTester tester,
   ThemeMode mode,
-  Campus repo,
-) async {
+  Campus repo, {
+  CommunityEventsRepository? events,
+}) async {
   const profile = AccountProfile(
     'self',
     'Estudiante',
@@ -158,6 +174,7 @@ Future<void> showCampus(
         accountRepository.overrideWithValue(TestAccounts(profile)),
         initialAppearance.overrideWithValue(mode),
         feedRepository.overrideWithValue(repo),
+        if (events != null) communityEventsRepository.overrideWithValue(events),
         interests.overrideWith(
           (_) async => const [
             Interest('1', 'Matemática', 'academic'),
@@ -185,6 +202,56 @@ void main() {
       await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
     }
   });
+  testWidgets('solo el autor puede abrir el editor, cancelar o guardar', (
+    tester,
+  ) async {
+    final repo = Campus();
+    repo.posts.insert(
+      0,
+      FeedPost(
+        id: 'propia',
+        authorId: 'self',
+        author: 'Estudiante',
+        body: 'Texto original',
+        publishedAt: DateTime.utc(2026, 12, 15),
+      ),
+    );
+    await showCampus(tester, ThemeMode.dark, repo);
+    expect(find.byTooltip('Editar publicación'), findsOneWidget);
+    await tester.tap(find.byTooltip('Editar publicación'));
+    await tester.pumpAndSettle();
+    expect(find.text('Texto original'), findsWidgets);
+    await tester.enterText(find.byType(TextField), 'Cambio cancelado');
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(repo.posts.first.body, 'Texto original');
+    await tester.tap(find.byTooltip('Editar publicación'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Texto actualizado');
+    await tester.tap(find.text('Guardar cambios'));
+    await tester.pumpAndSettle();
+    expect(repo.posts.first.body, 'Texto actualizado');
+    expect(find.text('Texto actualizado'), findsOneWidget);
+  });
+
+  testWidgets('el anuncio de un evento abre su detalle por identificador', (
+    tester,
+  ) async {
+    final repo = Campus();
+    await showCampus(tester, ThemeMode.light, repo, events: EventsForTest());
+    final open = find.text('Ver evento');
+    await tester.scrollUntilVisible(
+      open.hitTestable(),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.text('Taller de lectura'), findsOneWidget);
+    expect(find.text('Encuentro literario'), findsOneWidget);
+  });
+
   testWidgets('publicar con temas conserva la audiencia y abre el detalle', (
     tester,
   ) async {

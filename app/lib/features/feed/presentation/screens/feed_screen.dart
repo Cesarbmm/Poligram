@@ -7,6 +7,9 @@ import '../../../../app/theme/poligram_theme.dart';
 import '../../../../shared/widgets/ui.dart';
 import '../../domain/repositories/feed_repository.dart';
 import '../providers/feed.dart';
+import '../../../auth/presentation/providers/account.dart';
+import 'event_screen.dart';
+import 'post_editor.dart';
 import 'activity.dart';
 import 'feed_surface.dart';
 import 'listing_card.dart';
@@ -20,7 +23,18 @@ class FeedScreen extends ConsumerWidget {
     return FeedSurface(
       child: Column(
         children: [
-          _Sections(section, onSelect: ref.read(feedSection.notifier).select),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.md,
+              Space.xs,
+              Space.md,
+              Space.sm,
+            ),
+            child: _Sections(
+              section,
+              onSelect: ref.read(feedSection.notifier).select,
+            ),
+          ),
           Expanded(
             child: ref
                 .watch(feed)
@@ -76,7 +90,14 @@ class _Sections extends StatelessWidget {
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => onSelect(value),
-              child: Container(
+              child: AnimatedContainer(
+                duration: feedMotion(context),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? colors.primaryContainer
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(FeedStyle.innerRadius),
+                ),
                 alignment: Alignment.center,
                 constraints: const BoxConstraints(minHeight: 48),
                 padding: const EdgeInsets.symmetric(
@@ -90,7 +111,7 @@ class _Sections extends StatelessWidget {
                       value.label,
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: selected
-                            ? colors.primary
+                            ? colors.onPrimaryContainer
                             : colors.onSurfaceVariant,
                       ),
                     ),
@@ -116,12 +137,22 @@ class _Sections extends StatelessWidget {
           mainAxisSize: scroll ? MainAxisSize.min : MainAxisSize.max,
           children: [for (final item in FeedSection.values) tab(item)],
         );
-        return scroll
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: tabs,
-              )
-            : tabs;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(FeedStyle.radius),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(Space.xs),
+            child: scroll
+                ? SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: tabs,
+                  )
+                : tabs,
+          ),
+        );
       },
     );
   }
@@ -269,9 +300,12 @@ class PostDetailScreen extends ConsumerWidget {
   );
 }
 
-String _eventTime(BuildContext context, DateTime value) {
-  final date = tz.TZDateTime.from(value, tz.getLocation('America/Guayaquil'));
-  return '${MaterialLocalizations.of(context).formatShortDate(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
+String _postDate(MaterialLocalizations l, DateTime date) {
+  final age = DateTime.now().difference(date);
+  if (!age.isNegative && age.inMinutes < 1) return 'Ahora';
+  if (!age.isNegative && age.inHours < 1) return 'Hace ${age.inMinutes} min';
+  if (!age.isNegative && age.inDays < 1) return 'Hace ${age.inHours} h';
+  return l.formatShortDate(date);
 }
 
 class PostCard extends ConsumerWidget {
@@ -287,47 +321,64 @@ class PostCard extends ConsumerWidget {
       tz.getLocation('America/Guayaquil'),
     );
     final localizations = MaterialLocalizations.of(context);
+    final own =
+        ref.watch(account.select((a) => a.value?.profile?.id)) == post.authorId;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(Space.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            InkWell(
-              onTap: () => context.push('/personas/${post.authorId}'),
-              borderRadius: BorderRadius.circular(12),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    StudentAvatar(post.author),
-                    const SizedBox(width: Space.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => context.push('/personas/${post.authorId}'),
+                    borderRadius: BorderRadius.circular(12),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(
                         children: [
-                          Text(post.author, style: theme.textTheme.titleMedium),
-                          const SizedBox(height: Space.xs),
-                          DefaultTextStyle(
-                            style: theme.textTheme.bodySmall!.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            child: Wrap(
-                              spacing: Space.sm,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+                          StudentAvatar(post.author),
+                          const SizedBox(width: Space.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(localizations.formatShortDate(date)),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      audienceIcon(post.audience),
-                                      size: 16,
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: Space.xs),
-                                    Flexible(child: Text(post.audience.label)),
-                                  ],
+                                Text(
+                                  post.author,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: Space.xs),
+                                DefaultTextStyle(
+                                  style: theme.textTheme.bodySmall!.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  child: Wrap(
+                                    spacing: Space.sm,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(_postDate(localizations, date)),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            audienceIcon(post.audience),
+                                            size: 16,
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                          const SizedBox(width: Space.xs),
+                                          Flexible(
+                                            child: Text(post.audience.label),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -335,11 +386,20 @@ class PostCard extends ConsumerWidget {
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+                if (own)
+                  IconButton(
+                    tooltip: 'Editar publicación',
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => PostEditor(post),
+                    ),
+                    icon: const Icon(Icons.more_horiz_rounded),
+                  ),
+              ],
             ),
-            const SizedBox(height: Space.sm),
+            const SizedBox(height: Space.md),
             Semantics(
               button: openable,
               label: openable ? 'Ver publicación' : null,
@@ -375,16 +435,23 @@ class PostCard extends ConsumerWidget {
                                 label: const Text('Volver a cargar foto'),
                               ),
                               data: (uri) => ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.network(
-                                  uri.toString(),
-                                  fit: BoxFit.cover,
-                                  width: double.infinity,
-                                  semanticLabel: 'Foto de la publicación',
-                                  errorBuilder: (_, _, _) => TextButton(
-                                    onPressed: () =>
-                                        ref.invalidate(postPhoto(path)),
-                                    child: const Text('Volver a cargar foto'),
+                                borderRadius: BorderRadius.circular(
+                                  FeedStyle.innerRadius,
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxHeight: 360,
+                                  ),
+                                  child: Image.network(
+                                    uri.toString(),
+                                    fit: BoxFit.contain,
+                                    width: double.infinity,
+                                    semanticLabel: 'Foto de la publicación',
+                                    errorBuilder: (_, _, _) => TextButton(
+                                      onPressed: () =>
+                                          ref.invalidate(postPhoto(path)),
+                                      child: const Text('Volver a cargar foto'),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -414,50 +481,9 @@ class PostCard extends ConsumerWidget {
             ),
             if (post.event case final event?) ...[
               const SizedBox(height: Space.md),
-              Material(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  onTap: () => context.push('/eventos/${event.id}'),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(Space.md),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.calendar_month_rounded,
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                        const SizedBox(width: Space.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                event.title,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  color: theme.colorScheme.onPrimaryContainer,
-                                ),
-                              ),
-                              const SizedBox(height: Space.xs),
-                              Text(
-                                '${_eventTime(context, event.startsAt)}\n${event.location}',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onPrimaryContainer,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          semanticLabel: 'Ver evento',
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              EventBanner(
+                event,
+                onTap: () => context.push('/eventos/${event.id}'),
               ),
             ] else if (post.eventId case final id?)
               TextButton.icon(

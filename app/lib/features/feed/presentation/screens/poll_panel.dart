@@ -26,8 +26,13 @@ class PollPanel extends StatelessWidget {
         ? null
         : tz.TZDateTime.from(date, tz.getLocation('America/Guayaquil'));
     final showResults = !poll.canVote;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.md),
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: Space.md),
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(
+        color: c.surfaceContainer,
+        borderRadius: BorderRadius.circular(FeedStyle.innerRadius),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -61,8 +66,12 @@ class PollPanel extends StatelessWidget {
               child: showResults
                   ? Container(
                       decoration: BoxDecoration(
-                        color: c.surfaceContainer,
-                        borderRadius: BorderRadius.circular(12),
+                        color: poll.mine == option.id
+                            ? c.primaryContainer
+                            : c.surface,
+                        borderRadius: BorderRadius.circular(
+                          FeedStyle.innerRadius,
+                        ),
                       ),
                       padding: const EdgeInsets.all(Space.md),
                       child: Column(
@@ -87,6 +96,8 @@ class PollPanel extends StatelessWidget {
                           ),
                           const SizedBox(height: Space.sm),
                           LinearProgressIndicator(
+                            borderRadius: BorderRadius.circular(8),
+                            minHeight: 7,
                             value: poll.total == 0
                                 ? 0
                                 : option.votes / poll.total,
@@ -100,6 +111,11 @@ class PollPanel extends StatelessWidget {
                   : SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: c.surface,
+                          foregroundColor: c.onSurface,
+                          side: BorderSide(color: c.outlineVariant),
+                        ),
                         onPressed: busy ? null : () => onVote(option.id),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(

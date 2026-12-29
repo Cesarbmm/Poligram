@@ -82,11 +82,17 @@ class PostPhoto {
 }
 
 class PollDraft {
-  PollDraft(List<String> options, this.hours)
-    : options = List.unmodifiable(options.map((s) => s.trim()));
+  PollDraft(List<String> options, this.hours, {String? question})
+    : question = question?.trim(),
+      options = List.unmodifiable(options.map((s) => s.trim()));
   final List<String> options;
   final int hours;
+  final String? question;
   String? get error {
+    if (question != null &&
+        (question!.isEmpty || question!.runes.length > 300)) {
+      return 'Escribe una pregunta de hasta 300 caracteres.';
+    }
     if (![24, 72, 168].contains(hours) ||
         options.length < 2 ||
         options.length > 6 ||
@@ -138,11 +144,14 @@ class Draft {
   final Set<String> tags;
 
   String? get error {
-    if (poll != null && body.trim().isEmpty) {
+    if (poll != null && (poll!.question ?? body).trim().isEmpty) {
       return 'Escribe la pregunta de la encuesta.';
     }
     if (poll?.error case final message?) return message;
-    if ((body.trim().isEmpty && photo == null && listingId == null) ||
+    if ((body.trim().isEmpty &&
+            photo == null &&
+            listingId == null &&
+            poll == null) ||
         body.trim().runes.length > 5000) {
       return 'Escribe entre 1 y 5000 caracteres.';
     }
@@ -154,12 +163,18 @@ class Draft {
 }
 
 enum Reaction {
-  like('Me gusta'),
-  celebrate('Celebro'),
-  support('Apoyo');
+  like('Me gusta', '👍'),
+  love('Me encanta', '❤️'),
+  funny('Me divierte', '😂'),
+  wow('Me sorprende', '😮'),
+  sad('Me entristece', '😢'),
+  angry('Me enfada', '😡'),
+  celebrate('Celebro', '🎉'),
+  support('Apoyo', '🤝');
 
-  const Reaction(this.label);
+  const Reaction(this.label, this.emoji);
   final String label;
+  final String emoji;
 }
 
 enum PostAction { save, reaction, comment, vote }
@@ -170,11 +185,13 @@ class Activity {
   const Activity({
     this.comments = 0,
     this.reactions = 0,
+    this.reactionCounts = const {},
     this.mine,
     this.saved = false,
     this.poll,
   });
   final int comments, reactions;
+  final Map<Reaction, int> reactionCounts;
   final Reaction? mine;
   final bool saved;
   final PostPoll? poll;
@@ -184,6 +201,7 @@ abstract interface class FeedRepository {
   Future<Activity> activity(String id);
   Future<List<Comment>> comments(String id, int limit);
   Future<void> interact(String id, PostAction action, String value);
+  Future<void> editPost(String id, String body);
   Future<PostPhoto?> choosePhoto();
   Future<List<CommunityChoice>> memberships();
   Future<List<ListingSummary>> shareableListings();

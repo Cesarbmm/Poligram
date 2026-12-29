@@ -3,7 +3,54 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/backend.dart';
 import '../../../auth/presentation/providers/account.dart';
 import '../../data/repositories/supabase_feed.dart';
+import '../../../communities/domain/repositories/community_repository.dart';
+import '../../../communities/data/repositories/supabase_events.dart';
 import '../../domain/repositories/feed_repository.dart';
+
+final communityEventsRepository = Provider<CommunityEventsRepository>(
+  (ref) => SupabaseEvents(ref.watch(backend)),
+);
+final eventDetails = FutureProvider.autoDispose.family<EventDetails?, String>((
+  ref,
+  id,
+) {
+  ref.watch(account.select((a) => a.value?.profile?.id));
+  return ref.watch(communityEventsRepository).findEvent(id);
+});
+
+class EventActions extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  Future<String?> publish(EventDraft draft) async {
+    if (state || draft.error != null) return null;
+    state = true;
+    try {
+      final id = await ref.read(communityEventsRepository).publish(draft);
+      if (!ref.mounted) return null;
+      ref.invalidate(feed);
+      ref.read(feedSection.notifier).select(FeedSection.recommended);
+      return id;
+    } finally {
+      if (ref.mounted) state = false;
+    }
+  }
+
+  Future<void> reserve(String id) async {
+    if (state) return;
+    state = true;
+    try {
+      await ref.read(communityEventsRepository).reserveEvent(id);
+      if (ref.mounted) ref.invalidate(eventDetails(id));
+    } finally {
+      if (ref.mounted) state = false;
+    }
+  }
+}
+
+final eventActions = NotifierProvider.autoDispose<EventActions, bool>(
+  EventActions.new,
+);
 
 final feedRepository = Provider<FeedRepository>(
   (ref) => SupabaseFeed(ref.watch(backend)),
@@ -77,6 +124,23 @@ class Interaction extends Notifier<bool> {
   final String id;
   @override
   bool build() => false;
+  Future<bool> edit(String body) async {
+    if (state || body.trim().isEmpty || body.trim().runes.length > 5000) {
+      return false;
+    }
+    state = true;
+    try {
+      await ref.read(feedRepository).editPost(id, body.trim());
+      if (!ref.mounted) return false;
+      ref.invalidate(postDetails(id));
+      ref.invalidate(feed);
+      ref.invalidate(nextPage);
+      return true;
+    } finally {
+      if (ref.mounted) state = false;
+    }
+  }
+
   Future<bool> send(PostAction action, String value) async {
     if (state || (action == PostAction.comment && value.trim().isEmpty)) {
       return false;
