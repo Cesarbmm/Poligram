@@ -102,6 +102,68 @@ const _dark = ColorScheme.dark(
   onPrimaryContainer: Color(0xfff2f2f3),
 );
 
+/// Scoped design tokens for the feed; M1 and the global shell keep their theme.
+abstract final class FeedStyle {
+  static const radius = 20.0;
+  static const innerRadius = 14.0;
+  static const motion = Duration(milliseconds: 180);
+  static const maxWidth = 680.0;
+}
+
+ThemeData poligramFeedTheme(ThemeData base) {
+  final c = base.colorScheme;
+  final text = base.textTheme.apply(fontFamily: 'DM Sans');
+  TextStyle? heading(TextStyle? style) => style?.copyWith(
+    fontFamily: 'Outfit',
+    fontWeight: FontWeight.w700,
+    letterSpacing: -.35,
+    height: 1.2,
+  );
+  final type = text.copyWith(
+    headlineSmall: heading(text.headlineSmall),
+    titleLarge: heading(text.titleLarge),
+    titleMedium: heading(text.titleMedium),
+    labelLarge: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+  );
+  const cardShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(FeedStyle.radius)),
+  );
+  const fieldShape = BorderRadius.all(Radius.circular(FeedStyle.innerRadius));
+  return base.copyWith(
+    textTheme: type,
+    cardTheme: base.cardTheme.copyWith(
+      shape: cardShape.copyWith(side: BorderSide(color: c.outlineVariant)),
+    ),
+    inputDecorationTheme: base.inputDecorationTheme.copyWith(
+      fillColor: c.surfaceContainer,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: fieldShape,
+        borderSide: BorderSide(color: c.outlineVariant),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: fieldShape,
+        borderSide: BorderSide(color: c.primary, width: 2),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        textStyle: type.labelLarge,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: base.filledButtonTheme.style?.copyWith(
+        textStyle: WidgetStatePropertyAll(type.labelLarge),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: base.outlinedButtonTheme.style?.copyWith(
+        side: WidgetStatePropertyAll(BorderSide(color: c.outlineVariant)),
+      ),
+    ),
+  );
+}
+
 ThemeData poligramTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final scheme = dark ? _dark : _light;

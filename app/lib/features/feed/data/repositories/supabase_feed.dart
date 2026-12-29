@@ -61,13 +61,19 @@ class SupabaseFeed implements FeedRepository {
           'draft': {
             'body': draft.body.trim().isNotEmpty
                 ? draft.body.trim()
+                : draft.poll?.question != null
+                ? draft.poll!.question!
                 : draft.listingId != null
                 ? 'Artículo compartido'
                 : 'Foto',
             'listing_id': ?draft.listingId,
             'photo': ?path,
             if (draft.poll case final poll?)
-              'poll': {'options': poll.options, 'hours': poll.hours},
+              'poll': {
+                'options': poll.options,
+                'hours': poll.hours,
+                'question': ?poll.question,
+              },
             'audience': draft.audience.name,
             'community_id': draft.communityId,
             'tags': draft.tags.toList(),
@@ -94,6 +100,11 @@ class SupabaseFeed implements FeedRepository {
     return Activity(
       comments: row['comments'],
       reactions: row['reactions'],
+      reactionCounts: Map<Reaction, int>.unmodifiable({
+        for (final entry
+            in ((row['reaction_counts'] as Map?) ?? const {}).entries)
+          Reaction.values.byName(entry.key as String): entry.value as int,
+      }),
       saved: row['saved'],
       poll: decodePoll(row['poll'] as Map?),
       mine: row['mine'] == null ? null : Reaction.values.byName(row['mine']),
@@ -151,6 +162,14 @@ class SupabaseFeed implements FeedRepository {
     await _client.rpc(
       'interact_post',
       params: {'target_id': id, 'action': action.name, 'value': value},
+    );
+  }
+
+  @override
+  Future<void> editPost(String id, String body) async {
+    await _client.rpc(
+      'edit_post',
+      params: {'target_id': id, 'body_value': body},
     );
   }
 

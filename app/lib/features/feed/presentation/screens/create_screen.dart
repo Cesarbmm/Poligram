@@ -19,6 +19,7 @@ class CreateScreen extends ConsumerStatefulWidget {
 
 class _CreateScreenState extends ConsumerState<CreateScreen> {
   final body = TextEditingController();
+  final question = TextEditingController();
   Audience audience = Audience.institution;
   String? community;
   final tags = <String>{};
@@ -81,12 +82,22 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
 
   List<TextEditingController>? options;
   int durationHours = 24;
-  void clearPoll() {
-    for (final controller in options ?? <TextEditingController>[]) {
-      controller.dispose();
-    }
+  void clearPoll({bool disposing = false}) {
+    final previous = options ?? <TextEditingController>[];
     options = null;
     durationHours = 24;
+    if (!disposing) question.clear();
+    if (disposing) {
+      for (final c in previous) {
+        c.dispose();
+      }
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final c in previous) {
+          c.dispose();
+        }
+      });
+    }
   }
 
   Future<void> choosePhoto() async {
@@ -112,7 +123,8 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
   @override
   void dispose() {
     body.dispose();
-    clearPoll();
+    question.dispose();
+    clearPoll(disposing: true);
     super.dispose();
   }
 
@@ -127,7 +139,11 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
       listingId: listing?.id,
       poll: options == null
           ? null
-          : PollDraft(options!.map((c) => c.text).toList(), durationHours),
+          : PollDraft(
+              options!.map((c) => c.text).toList(),
+              durationHours,
+              question: question.text,
+            ),
     );
     setState(() => error = draft.error);
     if (error != null) return;
@@ -165,295 +181,373 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
           final c = theme.colorScheme;
           return AbsorbPointer(
             absorbing: sending,
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                Space.sm,
-                Space.lg,
-                Space.xl,
-              ),
+            child: Column(
               children: [
-                Text(
-                  'Creación de publicaciones',
-                  style: theme.textTheme.titleLarge,
-                ),
-                const SizedBox(height: Space.lg),
-                TextField(
-                  controller: body,
-                  maxLength: 5000,
-                  minLines: 4,
-                  maxLines: 8,
-                  readOnly: sending,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: theme.textTheme.bodyLarge,
-                  decoration: const InputDecoration(
-                    hintText: '¿Qué quieres compartir con la EPN?',
-                    hintMaxLines: 3,
-                    contentPadding: EdgeInsets.all(Space.lg),
-                  ),
-                ),
-                const SizedBox(height: Space.sm),
-                Text('¿Quién puede verla?', style: theme.textTheme.titleMedium),
-                const SizedBox(height: Space.sm),
-                LayoutBuilder(
-                  builder: (context, box) {
-                    final wide =
-                        box.maxWidth >=
-                        332 * MediaQuery.textScalerOf(context).scale(14) / 14;
-                    return Wrap(
-                      spacing: Space.sm,
-                      runSpacing: Space.xs,
-                      children: [
-                        for (final option in Audience.values)
-                          SizedBox(
-                            width: wide
-                                ? (box.maxWidth - Space.sm) / 2
-                                : box.maxWidth,
-                            child: _Choice(
-                              label: option.label,
-                              icon: audienceIcon(option),
-                              selected: option == audience,
-                              onTap: () {
-                                if (option == audience) return;
-                                setState(() {
-                                  audience = option;
-                                  community = null;
-                                  error = null;
-                                });
-                              },
+                Expanded(
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.lg,
+                      Space.sm,
+                      Space.lg,
+                      Space.xl,
+                    ),
+                    children: [
+                      Text(
+                        'Creación de publicaciones',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: Space.sm),
+                      Wrap(
+                        spacing: Space.sm,
+                        runSpacing: Space.xs,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: sending
+                                ? null
+                                : () => context.push('/crear/evento'),
+                            icon: const Icon(Icons.event_available_outlined),
+                            label: const Text('Crear evento'),
+                          ),
+                          if (options == null)
+                            OutlinedButton.icon(
+                              onPressed: () => setState(() {
+                                options = [
+                                  TextEditingController(),
+                                  TextEditingController(),
+                                ];
+                                error = null;
+                              }),
+                              icon: const Icon(Icons.poll_outlined),
+                              label: const Text('Añadir encuesta'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: Space.md),
+                      TextField(
+                        controller: body,
+                        maxLength: 5000,
+                        minLines: 3,
+                        maxLines: 8,
+                        readOnly: sending,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: theme.textTheme.bodyLarge,
+                        decoration: InputDecoration(
+                          labelText: options == null
+                              ? 'Tu publicación'
+                              : 'Descripción (opcional)',
+                          hintText: '¿Qué quieres compartir con la EPN?',
+                          hintMaxLines: 3,
+                          contentPadding: const EdgeInsets.all(Space.lg),
+                        ),
+                      ),
+                      if (options != null) ...[
+                        Text(
+                          'Pregunta de la encuesta',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: Space.sm),
+                        TextField(
+                          controller: question,
+                          maxLength: 300,
+                          minLines: 1,
+                          maxLines: 3,
+                          readOnly: sending,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(
+                            labelText: 'Pregunta',
+                            hintText: '¿Qué quieres preguntar?',
+                            prefixIcon: Icon(Icons.help_outline),
+                          ),
+                        ),
+                        const SizedBox(height: Space.sm),
+                        Text(
+                          'Opciones de respuesta',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: Space.sm),
+                        for (final (index, controller) in options!.indexed)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: Space.sm),
+                            child: TextField(
+                              key: ObjectKey(controller),
+                              controller: controller,
+                              maxLength: 100,
+                              readOnly: sending,
+                              decoration: InputDecoration(
+                                labelText: 'Opción ${index + 1}',
+                                suffixIcon: options!.length > 2
+                                    ? IconButton(
+                                        tooltip: 'Quitar opción ${index + 1}',
+                                        onPressed: () {
+                                          setState(
+                                            () => options!.removeAt(index),
+                                          );
+                                          WidgetsBinding.instance
+                                              .addPostFrameCallback(
+                                                (_) => controller.dispose(),
+                                              );
+                                        },
+                                        icon: const Icon(Icons.close),
+                                      )
+                                    : null,
+                              ),
                             ),
                           ),
+                        if (options!.length < 6)
+                          TextButton.icon(
+                            onPressed: () => setState(
+                              () => options!.add(TextEditingController()),
+                            ),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Añadir opción'),
+                          ),
+                        Text('Duración', style: theme.textTheme.titleMedium),
+                        Wrap(
+                          spacing: Space.sm,
+                          children: [
+                            for (final hours in [24, 72, 168])
+                              _Choice(
+                                label:
+                                    '${hours ~/ 24} ${hours == 24 ? "día" : "días"}',
+                                selected: durationHours == hours,
+                                onTap: () =>
+                                    setState(() => durationHours = hours),
+                              ),
+                          ],
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            setState(() {
+                              clearPoll();
+                              error = null;
+                            });
+                          },
+                          child: const Text('Quitar encuesta'),
+                        ),
                       ],
-                    );
-                  },
-                ),
-                if (audience == Audience.community) ...[
-                  const SizedBox(height: Space.md),
-                  ref
-                      .watch(memberships)
-                      .when(
-                        loading: () => const LinearProgressIndicator(
-                          semanticsLabel: 'Cargando comunidades',
+                      const SizedBox(height: Space.md),
+                      Text(
+                        '¿Quién puede verla?',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: Space.sm),
+                      LayoutBuilder(
+                        builder: (context, box) {
+                          final wide =
+                              box.maxWidth >=
+                              332 *
+                                  MediaQuery.textScalerOf(context).scale(14) /
+                                  14;
+                          return Wrap(
+                            spacing: Space.sm,
+                            runSpacing: Space.xs,
+                            children: [
+                              for (final option in Audience.values)
+                                SizedBox(
+                                  width: wide
+                                      ? (box.maxWidth - Space.sm) / 2
+                                      : box.maxWidth,
+                                  child: _Choice(
+                                    label: option.label,
+                                    icon: audienceIcon(option),
+                                    selected: option == audience,
+                                    onTap: () {
+                                      if (option == audience) return;
+                                      setState(() {
+                                        audience = option;
+                                        community = null;
+                                        error = null;
+                                      });
+                                    },
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                      if (audience == Audience.community) ...[
+                        const SizedBox(height: Space.md),
+                        ref
+                            .watch(memberships)
+                            .when(
+                              loading: () => const LinearProgressIndicator(
+                                semanticsLabel: 'Cargando comunidades',
+                              ),
+                              error: (_, _) => TextButton(
+                                onPressed: () => ref.invalidate(memberships),
+                                child: const Text(
+                                  'Volver a consultar comunidades',
+                                ),
+                              ),
+                              data: (items) => items.isEmpty
+                                  ? const Text(
+                                      'Aún no perteneces a una comunidad.',
+                                    )
+                                  : Wrap(
+                                      spacing: Space.sm,
+                                      children: [
+                                        for (final item in items)
+                                          _Choice(
+                                            label: item.name,
+                                            selected: community == item.id,
+                                            onTap: () => setState(() {
+                                              community = item.id;
+                                              error = null;
+                                            }),
+                                          ),
+                                      ],
+                                    ),
+                            ),
+                      ],
+                      const SizedBox(height: Space.md),
+                      Semantics(
+                        expanded: showTags,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => setState(() => showTags = !showTags),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 56),
+                            child: Row(
+                              children: [
+                                Icon(Icons.tag_rounded, color: c.primary),
+                                const SizedBox(width: Space.sm),
+                                Expanded(
+                                  child: Text(
+                                    tags.isEmpty
+                                        ? 'Etiquetas de interés'
+                                        : 'Etiquetas de interés (${tags.length})',
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                ),
+                                AnimatedRotation(
+                                  turns: showTags ? 0.5 : 0,
+                                  duration: feedMotion(context),
+                                  child: const Icon(Icons.expand_more_rounded),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        error: (_, _) => TextButton(
-                          onPressed: () => ref.invalidate(memberships),
-                          child: const Text('Volver a consultar comunidades'),
+                      ),
+                      if (showTags) ...[
+                        Text(
+                          'Elige temas para recomendar tu publicación. La audiencia se mantiene.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: c.onSurfaceVariant,
+                          ),
                         ),
-                        data: (items) => items.isEmpty
-                            ? const Text('Aún no perteneces a una comunidad.')
-                            : Wrap(
+                        const SizedBox(height: Space.sm),
+                        ref
+                            .watch(interests)
+                            .when(
+                              loading: () => const LinearProgressIndicator(
+                                semanticsLabel: 'Cargando intereses',
+                              ),
+                              error: (_, _) => TextButton(
+                                onPressed: () => ref.invalidate(interests),
+                                child: const Text('Volver a cargar etiquetas'),
+                              ),
+                              data: (items) => Wrap(
                                 spacing: Space.sm,
                                 children: [
                                   for (final item in items)
                                     _Choice(
                                       label: item.name,
-                                      selected: community == item.id,
+                                      selected: tags.contains(item.id),
                                       onTap: () => setState(() {
-                                        community = item.id;
-                                        error = null;
+                                        if (!tags.remove(item.id)) {
+                                          tags.add(item.id);
+                                        }
                                       }),
                                     ),
                                 ],
                               ),
-                      ),
-                ],
-                const SizedBox(height: Space.md),
-                Semantics(
-                  expanded: showTags,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => setState(() => showTags = !showTags),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 56),
-                      child: Row(
-                        children: [
-                          Icon(Icons.tag_rounded, color: c.primary),
-                          const SizedBox(width: Space.sm),
-                          Expanded(
-                            child: Text(
-                              tags.isEmpty
-                                  ? 'Etiquetas de interés'
-                                  : 'Etiquetas de interés (${tags.length})',
-                              style: theme.textTheme.titleMedium,
+                            ),
+                      ],
+                      const Divider(),
+                      if (photo case final image?) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.memory(
+                            image.bytes,
+                            fit: BoxFit.contain,
+                            height: 180,
+                            cacheWidth: 720,
+                            semanticLabel: 'Foto seleccionada',
+                            errorBuilder: (_, _, _) => const Text(
+                              'No se pudo mostrar la foto. Selecciona otra.',
                             ),
                           ),
-                          AnimatedRotation(
-                            turns: showTags ? 0.5 : 0,
-                            duration: feedMotion(context),
-                            child: const Icon(Icons.expand_more_rounded),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                if (showTags) ...[
-                  Text(
-                    'Elige temas para recomendar tu publicación. La audiencia se mantiene.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: c.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: Space.sm),
-                  ref
-                      .watch(interests)
-                      .when(
-                        loading: () => const LinearProgressIndicator(
-                          semanticsLabel: 'Cargando intereses',
                         ),
-                        error: (_, _) => TextButton(
-                          onPressed: () => ref.invalidate(interests),
-                          child: const Text('Volver a cargar etiquetas'),
+                        TextButton.icon(
+                          onPressed: sending
+                              ? null
+                              : () => setState(() => photo = null),
+                          icon: const Icon(Icons.close_rounded),
+                          label: const Text('Quitar foto'),
                         ),
-                        data: (items) => Wrap(
-                          spacing: Space.sm,
-                          children: [
-                            for (final item in items)
-                              _Choice(
-                                label: item.name,
-                                selected: tags.contains(item.id),
-                                onTap: () => setState(() {
-                                  if (!tags.remove(item.id)) tags.add(item.id);
-                                }),
-                              ),
-                          ],
+                      ] else
+                        TextButton.icon(
+                          onPressed: sending ? null : choosePhoto,
+                          icon: const Icon(Icons.add_photo_alternate_outlined),
+                          label: const Text('Añadir foto'),
                         ),
-                      ),
-                ],
-                const Divider(),
-                if (photo case final image?) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.memory(
-                      image.bytes,
-                      fit: BoxFit.contain,
-                      height: 180,
-                      cacheWidth: 720,
-                      semanticLabel: 'Foto seleccionada',
-                      errorBuilder: (_, _, _) => const Text(
-                        'No se pudo mostrar la foto. Selecciona otra.',
-                      ),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: sending
-                        ? null
-                        : () => setState(() => photo = null),
-                    icon: const Icon(Icons.close_rounded),
-                    label: const Text('Quitar foto'),
-                  ),
-                ] else
-                  TextButton.icon(
-                    onPressed: sending ? null : choosePhoto,
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                    label: const Text('Añadir foto'),
-                  ),
-                if (options == null)
-                  TextButton.icon(
-                    onPressed: () => setState(
-                      () => options = [
-                        TextEditingController(),
-                        TextEditingController(),
-                      ],
-                    ),
-                    icon: const Icon(Icons.poll_outlined),
-                    label: const Text('Añadir encuesta'),
-                  )
-                else ...[
-                  Text('Encuesta', style: theme.textTheme.titleMedium),
-                  const Text(
-                    'El texto de tu publicación será la pregunta. Cada estudiante podrá votar una vez.',
-                  ),
-                  const SizedBox(height: Space.sm),
-                  for (final (index, controller) in options!.indexed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: Space.sm),
-                      child: TextField(
-                        key: ObjectKey(controller),
-                        controller: controller,
-                        maxLength: 100,
-                        readOnly: sending,
-                        decoration: InputDecoration(
-                          labelText: 'Opción ${index + 1}',
-                          suffixIcon: options!.length > 2
-                              ? IconButton(
-                                  tooltip: 'Quitar opción ${index + 1}',
-                                  onPressed: () {
-                                    setState(() => options!.removeAt(index));
-                                    WidgetsBinding.instance
-                                        .addPostFrameCallback(
-                                          (_) => controller.dispose(),
-                                        );
-                                  },
-                                  icon: const Icon(Icons.close),
-                                )
-                              : null,
+                      if (listing case final item?) ...[
+                        ListingCard(item),
+                        TextButton.icon(
+                          onPressed: () => setState(() => listing = null),
+                          icon: const Icon(Icons.close_rounded),
+                          label: const Text('Quitar artículo'),
                         ),
-                      ),
-                    ),
-                  if (options!.length < 6)
-                    TextButton.icon(
-                      onPressed: () =>
-                          setState(() => options!.add(TextEditingController())),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Añadir opción'),
-                    ),
-                  Text('Duración', style: theme.textTheme.titleMedium),
-                  Wrap(
-                    spacing: Space.sm,
-                    children: [
-                      for (final hours in [24, 72, 168])
-                        _Choice(
-                          label:
-                              '${hours ~/ 24} ${hours == 24 ? "día" : "días"}',
-                          selected: durationHours == hours,
-                          onTap: () => setState(() => durationHours = hours),
+                      ] else
+                        TextButton.icon(
+                          onPressed: sending ? null : chooseListing,
+                          icon: const Icon(Icons.storefront_outlined),
+                          label: const Text('Vincular artículo'),
                         ),
                     ],
                   ),
-                  TextButton(
-                    onPressed: () {
-                      final previous = options!;
-                      setState(() => options = null);
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        for (final controller in previous) {
-                          controller.dispose();
-                        }
-                      });
-                    },
-                    child: const Text('Quitar encuesta'),
-                  ),
-                ],
-                if (listing case final item?) ...[
-                  ListingCard(item),
-                  TextButton.icon(
-                    onPressed: () => setState(() => listing = null),
-                    icon: const Icon(Icons.close_rounded),
-                    label: const Text('Quitar artículo'),
-                  ),
-                ] else
-                  TextButton.icon(
-                    onPressed: sending ? null : chooseListing,
-                    icon: const Icon(Icons.storefront_outlined),
-                    label: const Text('Vincular artículo'),
-                  ),
-                if (error != null) InlineError(error!),
-                const SizedBox(height: Space.md),
-                FilledButton(
-                  onPressed: sending ? null : submit,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: Space.md),
-                    child: Text(
-                      sending ? 'Publicando…' : 'Publicar',
-                      textAlign: TextAlign.center,
+                ),
+                SafeArea(
+                  top: false,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      border: Border(top: BorderSide(color: c.outlineVariant)),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.lg,
+                      Space.sm,
+                      Space.lg,
+                      Space.sm,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (error != null) InlineError(error!),
+                        FilledButton(
+                          onPressed: sending ? null : submit,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: Space.sm,
+                            ),
+                            child: Text(
+                              sending ? 'Publicando…' : 'Publicar',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                        if (sending)
+                          const LinearProgressIndicator(
+                            semanticsLabel: 'Enviando publicación',
+                          ),
+                      ],
                     ),
                   ),
                 ),
-                if (sending)
-                  const LinearProgressIndicator(
-                    semanticsLabel: 'Enviando publicación',
-                  ),
               ],
             ),
           );

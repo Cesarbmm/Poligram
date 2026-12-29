@@ -58,6 +58,12 @@ erDiagram
 
 Los metadatos multimedia registran contenedor por dominio, ruta única, MIME y bytes. Las tablas de perfiles representan las rutas de avatar y portada. La lectura del objeto sigue las políticas de su entidad. Los RPC usan un `search_path` vacío y reutilizan las funciones de permisos.
 
+## Refinamiento de M2
+
+La migración incremental `20261229120000_m2_refinement.sql` conserva el ERD existente y amplía la restricción de `reactions.kind` a los seis tipos actuales y dos valores históricos. No altera la clave única por usuario y publicación. Los recuentos de reacciones y asistentes son exclusivamente los visibles mediante RLS.
+
+La pregunta de `polls.question` se valida de forma independiente del cuerpo del post; se mantienen las claves y la política de voto. El RPC de edición utiliza `auth.uid()`, exige acceso y autoría y actualiza únicamente `posts.body`. La publicación del evento usa las relaciones existentes entre EVENT, COMMUNITY y POST: el organizador pertenece a la comunidad, se comprueba la vigencia, y el evento y su anuncio se crean de forma atómica. No cambia la política de lectura ni la reserva existente.
+
 ## Disponibilidad del nickname
 
 La migración `20261212210903_nickname_availability.sql` añade una consulta booleana sobre la clave única `profiles.nickname`. El RPC público es invocador. El auxiliar privado con privilegios y `search_path` vacío exige `private.is_verified()`, identifica al usuario mediante `auth.uid()` y no devuelve datos de otros perfiles. Solo `authenticated` recibe ejecución. No cambia la visibilidad de filas de perfiles.

@@ -10,13 +10,7 @@ import '../../domain/repositories/feed_repository.dart';
 import '../providers/feed.dart';
 import 'feed_surface.dart';
 import 'poll_panel.dart';
-
-IconData _symbol(Reaction? reaction) => switch (reaction) {
-  Reaction.like => Icons.favorite_rounded,
-  Reaction.celebrate => Icons.celebration_rounded,
-  Reaction.support => Icons.volunteer_activism_rounded,
-  null => Icons.favorite_border_rounded,
-};
+import 'reaction_picker.dart';
 
 class ActivityBar extends ConsumerStatefulWidget {
   const ActivityBar(this.id, {required this.detail, this.postBody, super.key});
@@ -86,6 +80,7 @@ class _ActivityBarState extends ConsumerState<ActivityBar> {
                   busy: busy,
                   onVote: (id) => send(PostAction.vote, id),
                 ),
+              const SizedBox(height: Space.sm),
               const Divider(height: 1),
               Row(
                 children: [
@@ -94,43 +89,15 @@ class _ActivityBarState extends ConsumerState<ActivityBar> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: Space.md,
                       children: [
-                        PopupMenuButton<String>(
-                          tooltip: 'Reaccionar',
-                          enabled: !busy,
-                          onSelected: (value) =>
-                              send(PostAction.reaction, value),
-                          itemBuilder: (_) => [
-                            for (final reaction in Reaction.values)
-                              PopupMenuItem(
-                                value: reaction.name,
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      _symbol(reaction),
-                                      color: colors.primary,
-                                    ),
-                                    const SizedBox(width: Space.sm),
-                                    Flexible(child: Text(reaction.label)),
-                                    if (data.mine == reaction)
-                                      const Icon(Icons.check_rounded),
-                                  ],
-                                ),
-                              ),
-                            if (data.mine != null)
-                              const PopupMenuItem(
-                                value: '',
-                                child: Text('Quitar reacción'),
-                              ),
-                          ],
-                          child: _Count(
-                            icon: _symbol(data.mine),
-                            count: data.reactions,
-                            label: data.mine?.label ?? 'Reacciones',
-                            selected: data.mine != null,
-                          ),
+                        ReactionControl(
+                          data: data,
+                          busy: busy,
+                          onSelect: (value) => send(PostAction.reaction, value),
                         ),
                         InkWell(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(
+                            FeedStyle.innerRadius,
+                          ),
                           onTap: widget.detail
                               ? () {
                                   ref.invalidate(comments(key));
@@ -288,22 +255,14 @@ class _ActivityBarState extends ConsumerState<ActivityBar> {
 }
 
 class _Count extends StatelessWidget {
-  const _Count({
-    required this.icon,
-    required this.count,
-    required this.label,
-    this.selected = false,
-  });
+  const _Count({required this.icon, required this.count, required this.label});
   final IconData icon;
   final int count;
   final String label;
-  final bool selected;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ink = selected
-        ? theme.colorScheme.primary
-        : theme.colorScheme.onSurfaceVariant;
+    final ink = theme.colorScheme.onSurfaceVariant;
     return Semantics(
       label: '$label, $count',
       excludeSemantics: true,

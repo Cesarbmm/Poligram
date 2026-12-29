@@ -14,6 +14,7 @@ import 'package:poligram/features/feed/presentation/screens/feed_screen.dart';
 import 'package:poligram/features/feed/presentation/screens/activity.dart';
 import 'package:poligram/features/feed/presentation/screens/poll_panel.dart';
 import 'package:poligram/features/feed/presentation/screens/create_screen.dart';
+import 'package:poligram/features/feed/presentation/screens/event_screen.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 import 'navigation_test.dart' show TestAccounts;
@@ -46,6 +47,10 @@ class Reader implements FeedRepository {
   @override
   Future<PostPhoto?> choosePhoto() async => picked;
 
+  @override
+  Future<List<CommunityChoice>> memberships() async => [
+    (id: 'club', name: 'Club de lectura'),
+  ];
   Draft? sent;
   @override
   Future<String> publish(Draft draft) async {
@@ -81,7 +86,176 @@ class Reader implements FeedRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class EventsForTest implements CommunityEventsRepository {
+  EventDraft? sent;
+  bool joined = false;
+  @override
+  Future<String> publish(EventDraft draft) async {
+    sent = draft;
+    throw StateError('Sin conexión');
+  }
+
+  @override
+  Future<void> reserveEvent(String id) async {
+    joined = true;
+  }
+
+  @override
+  Future<EventDetails?> findEvent(String id) async => EventDetails(
+    event: (
+      id: id,
+      communityId: 'club',
+      title: 'Taller de lectura',
+      location: 'Biblioteca',
+      startsAt: DateTime.now().toUtc().add(const Duration(days: 2)),
+      endsAt: DateTime.now().toUtc().add(const Duration(days: 2, hours: 1)),
+      status: EventStatus.scheduled,
+      capacity: null,
+    ),
+    description: 'Encuentro literario',
+    community: 'Club de lectura',
+    organizer: 'Estudiante',
+    participants: joined ? 1 : 0,
+    joined: joined,
+  );
+}
+
 void main() {
+  testWidgets(
+    'encuesta requiere pregunta propia y permite modificar opciones',
+    (tester) async {
+      final repo = Reader();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [feedRepository.overrideWithValue(repo)],
+          child: const MaterialApp(home: Scaffold(body: CreateScreen())),
+        ),
+      );
+      await tester.tap(find.text('Añadir encuesta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publicar'));
+      await tester.pumpAndSettle();
+      expect(repo.sent, isNull);
+      Future<void> type(String label, String value) async {
+        final field = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == label,
+        );
+        await tester.scrollUntilVisible(
+          field,
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.enterText(field, value);
+        await tester.pumpAndSettle();
+      }
+
+      await type('Pregunta', '¿Qué prefieres?');
+      await type('Opción 1', 'Lectura');
+      await type('Opción 2', 'Música');
+      final add = find.text('Añadir opción');
+      await tester.scrollUntilVisible(
+        add,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await type('Opción 3', 'Deporte');
+      await tester.tap(find.byTooltip('Quitar opción 3'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publicar'));
+      await tester.pumpAndSettle();
+      expect(repo.sent?.poll?.question, '¿Qué prefieres?');
+      expect(repo.sent?.poll?.options, ['Lectura', 'Música']);
+    },
+  );
+
+  testWidgets('crear evento valida y conserva los campos ante un fallo', (
+    tester,
+  ) async {
+    tz.initializeTimeZones();
+    final repo = Reader();
+    final events = EventsForTest();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          feedRepository.overrideWithValue(repo),
+          communityEventsRepository.overrideWithValue(events),
+        ],
+        child: const MaterialApp(home: Scaffold(body: CreateEventScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tapVisible(Finder finder) async {
+      await tester.scrollUntilVisible(
+        finder,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> type(String label, String value) async {
+      final field = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == label,
+      );
+      await tester.scrollUntilVisible(
+        field,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(field, value);
+      await tester.pumpAndSettle();
+    }
+
+    await type('Título del evento', 'Taller');
+    await type('Descripción', 'Lectura en equipo');
+    await type('Lugar', 'Biblioteca');
+    await tapVisible(find.text('Elegir fecha'));
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15').last);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tapVisible(find.text('Elegir hora'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tapVisible(find.text('Club de lectura'));
+    await tapVisible(find.text('Publicar evento'));
+    expect(events.sent?.title, 'Taller');
+    expect(events.sent?.location, 'Biblioteca');
+    expect(events.sent?.communityId, 'club');
+    expect(events.sent?.error, isNull);
+    expect(
+      find.textContaining('No se pudo publicar el evento'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('detalle de evento recupera datos y confirma asistencia', (
+    tester,
+  ) async {
+    tz.initializeTimeZones();
+    final events = EventsForTest();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [communityEventsRepository.overrideWithValue(events)],
+        child: const MaterialApp(
+          home: Scaffold(body: EventDetailScreen('evento')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Taller de lectura'), findsOneWidget);
+    final confirm = find.text('Confirmar asistencia');
+    await tester.scrollUntilVisible(confirm, 150);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(events.joined, isTrue);
+    expect(find.text('Asistencia confirmada'), findsOneWidget);
+  });
+
   testWidgets('editor valida y conserva texto y audiencia tras fallo', (
     tester,
   ) async {
@@ -123,9 +297,14 @@ void main() {
     expect(find.byTooltip('Quitar de guardados'), findsOneWidget);
     await tester.tap(find.byTooltip('Reaccionar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Apoyo'));
+    await tester.tap(find.text('Me encanta'));
     await tester.pumpAndSettle();
-    expect(repo.current.mine, Reaction.support);
+    expect(repo.current.mine, Reaction.love);
+    await tester.tap(find.byTooltip('Reaccionar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Me divierte'));
+    await tester.pumpAndSettle();
+    expect(repo.current.mine, Reaction.funny);
     await tester.tap(find.byTooltip('Reaccionar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitar reacción'));
@@ -156,6 +335,11 @@ void main() {
       await tester.ensureVisible(add);
       await tester.tap(add);
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Quitar foto'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Quitar foto'), findsOneWidget);
       final publish = find.text('Publicar');
       await tester.scrollUntilVisible(
@@ -167,6 +351,11 @@ void main() {
       await tester.tap(publish);
       await tester.pumpAndSettle();
       expect(repo.sent?.photo?.extension, 'png');
+      await tester.scrollUntilVisible(
+        find.text('Quitar foto'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Quitar foto'), findsOneWidget);
     },
   );
@@ -282,6 +471,11 @@ void main() {
     await tester.tap(publish);
     await tester.pumpAndSettle();
     expect(repo.sent?.listingId, 'book');
+    await tester.scrollUntilVisible(
+      find.text('Quitar artículo'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Quitar artículo'), findsOneWidget);
   });
 

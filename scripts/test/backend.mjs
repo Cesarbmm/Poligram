@@ -284,11 +284,27 @@ export async function verifyStack(stack) {
   assert.ok((await request(status, download, {token: player.access_token})).ok);
   assert.equal((await request(status, download, {token: outsider.access_token})).ok, false);
 
-  const pollDraft={body:'¿Cuándo estudiamos?',audience:'institution',poll:{hours:24,options:['Lunes','Martes']}};
+  for (const kind of ['like','love','funny','wow','sad','angry','celebrate','support']) {
+    await interact('reaction',kind);
+    const state=await rpc(status,'post_activity',newcomer,{target_id:published});
+    assert.equal(state.mine,kind);
+    assert.equal(state.reaction_counts[kind],1);
+    assert.equal(state.reactions,1);
+  }
+  await interact('reaction','');
+  assert.equal((await rpc(status,'post_activity',newcomer,{target_id:published})).mine,null);
+  assert.equal((await request(status,'/rest/v1/rpc/interact_post',as(newcomer,{target_id:published,action:'reaction',value:'invalid'}))).ok,false);
+  await rpc(status,'edit_post',player,{target_id:published,body_value:'  Texto corregido  '});
+  assert.equal((await rpc(status,'feed_page',newcomer,{target_post:published}))[0].body,'Texto corregido');
+  assert.equal((await request(status,'/rest/v1/rpc/edit_post',as(newcomer,{target_id:published,body_value:'Ajeno'}))).ok,false);
+  assert.equal((await request(status,'/rest/v1/rpc/edit_post',as(player,{target_id:published,body_value:'   '}))).ok,false);
+
+  const pollDraft={body:'Organización del grupo',audience:'institution',poll:{question:'¿Cuándo estudiamos?',hours:24,options:['Lunes','Martes']}};
   const pollPost=await publish(pollDraft);
   const pollFor = (session,id=pollPost)=>rpc(status,'poll_results',session,{target_id:id});
   const poll = await pollFor(newcomer);
   assert.equal(poll.options.length,2);
+  assert.equal(poll.question,'¿Cuándo estudiamos?');
   const [first,second]=poll.options;
   const vote=(session,option,id=pollPost)=>rpc(status,'vote_post_poll',session,{target_id:id,option_value:option});
   await vote(newcomer,first.id);
@@ -302,6 +318,10 @@ export async function verifyStack(stack) {
   await denyVote(outsider,first.id,privatePoll);
   assert.equal(await pollFor(outsider,privatePoll),null);
   await denyPublish({...pollDraft,poll:{hours:24,options:['Igual','igual']}});
+  await denyPublish({...pollDraft,poll:{question:' ',hours:24,options:['A','B']}});
+  await rpc(status,'edit_post',player,{target_id:pollPost,body_value:'Descripción corregida'});
+  assert.equal((await pollFor(newcomer)).question,poll.question);
+  assert.equal((await pollFor(newcomer)).mine,first.id);
   const listings = await json(status, '/rest/v1/marketplace_listings?select=id,title,price_cents&status=eq.available', {token:player.access_token});
   assert.ok(listings.length > 0);
   const listing = listings[0];
@@ -315,6 +335,26 @@ export async function verifyStack(stack) {
   assert.deepEqual(await json(status,'/rest/v1/post_listing_refs?post_id=eq.'+privateListing,{token:outsider.access_token}),[]);
   assert.equal((await request(status,'/rest/v1/post_listing_refs',as(player,{post_id:published,listing_id:listing.id}))).ok,false);
   await denyPublish({body:'Artículo compartido',audience:'institution',listing_id:randomUUID()});
+
+  const eventDraft={
+    community_value:fixtureId('community',2), title_value:'Taller sintético',
+    description_value:'Actividad de prueba', location_value:'Laboratorio de prueba',
+    starts_value:new Date(Date.now()+86400000).toISOString(),
+    ends_value:new Date(Date.now()+90000000).toISOString(),
+  };
+  const eventId=await rpc(status,'publish_community_event',player,eventDraft);
+  const event=await rpc(status,'event_details',newcomer,{target_id:eventId});
+  assert.equal(event.title,eventDraft.title_value);
+  assert.equal(event.description,eventDraft.description_value);
+  assert.ok(event.post_id);
+  assert.equal((await rpc(status,'feed_page',newcomer,{target_post:event.post_id}))[0].event_id,eventId);
+  await rpc(status,'reserve_event',newcomer,{target_id:eventId});
+  assert.equal((await rpc(status,'event_details',newcomer,{target_id:eventId})).joined,true);
+  const hiddenEvent=await rpc(status,'publish_community_event',player,{...eventDraft,community_value:fixtureId('community',12)});
+  assert.equal(await rpc(status,'event_details',outsider,{target_id:hiddenEvent}),null);
+  assert.equal((await request(status,'/rest/v1/rpc/publish_community_event',as(outsider,{...eventDraft,community_value:fixtureId('community',12)}))).ok,false);
+  assert.equal((await request(status,'/rest/v1/rpc/publish_community_event',as(player,{...eventDraft,ends_value:eventDraft.starts_value}))).ok,false);
+  assert.equal((await request(status,'/rest/v1/rpc/publish_community_event',as(player,{...eventDraft,title_value:'   '}))).ok,false);
 
   const clients = [player, friend, outsider].map((session) => realtime(status, session, conversationId));
   try {
