@@ -261,12 +261,12 @@ export async function verifyStack(stack) {
   await interact('reaction', 'support');
   await interact('reaction', 'like');
   await interact('save', 'true');
-  assert.deepEqual(await activity(), {comments: 1, reactions: 1, saved: true, mine: 'like'});
+  assert.deepEqual(await activity(), {comments: 1, reactions: 1, saved: true, mine: 'like', reaction_counts: {like: 1}});
   assert.equal((await rpc(status, 'post_activity', player, {target_id: published})).saved, false);
   assert.equal((await rpc(status, 'feed_page', newcomer, {section: 'saved'}))[0].id, published);
   await interact('save', 'false');
   await interact('reaction', '');
-  assert.equal((await activity()).reactions, 0);
+  assert.deepEqual(await activity(), {comments: 1, reactions: 0, saved: false, mine: null, reaction_counts: {}});
   for (const action of ['comment','reaction','save']) {
     assert.equal((await request(status, '/rest/v1/rpc/interact_post',
       as(outsider, {target_id: privatePost, action, value: action === 'save' ? 'true' : 'like'}))).ok, false);
@@ -288,7 +288,7 @@ export async function verifyStack(stack) {
     await interact('reaction',kind);
     const state=await rpc(status,'post_activity',newcomer,{target_id:published});
     assert.equal(state.mine,kind);
-    assert.equal(state.reaction_counts[kind],1);
+    assert.deepEqual(state.reaction_counts,{[kind]:1});
     assert.equal(state.reactions,1);
   }
   await interact('reaction','');
@@ -347,14 +347,25 @@ export async function verifyStack(stack) {
   assert.equal(event.title,eventDraft.title_value);
   assert.equal(event.description,eventDraft.description_value);
   assert.ok(event.post_id);
-  assert.equal((await rpc(status,'feed_page',newcomer,{target_post:event.post_id}))[0].event_id,eventId);
+  const [announcement] = await rpc(status,'feed_page',newcomer,{target_post:event.post_id});
+  assert.equal(announcement.event_id,eventId);
+  assert.equal(announcement.audience,'institution');
+  assert.equal(announcement.event.community_id,eventDraft.community_value);
+  const [storedAnnouncement] = await json(status,'/rest/v1/posts?select=community_id,audience&id=eq.'+event.post_id,{token:newcomer.access_token});
+  assert.equal(storedAnnouncement.community_id,eventDraft.community_value);
+  assert.equal(storedAnnouncement.audience,'institution');
   await rpc(status,'reserve_event',newcomer,{target_id:eventId});
   assert.equal((await rpc(status,'event_details',newcomer,{target_id:eventId})).joined,true);
   const hiddenEvent=await rpc(status,'publish_community_event',player,{...eventDraft,community_value:fixtureId('community',12)});
+  const privateEvent = await rpc(status,'event_details',player,{target_id:hiddenEvent});
+  assert.equal((await rpc(status,'feed_page',player,{target_post:privateEvent.post_id}))[0].audience,'community');
   assert.equal(await rpc(status,'event_details',outsider,{target_id:hiddenEvent}),null);
+  assert.deepEqual(await rpc(status,'feed_page',outsider,{target_post:privateEvent.post_id}),[]);
   assert.equal((await request(status,'/rest/v1/rpc/publish_community_event',as(outsider,{...eventDraft,community_value:fixtureId('community',12)}))).ok,false);
   assert.equal((await request(status,'/rest/v1/rpc/publish_community_event',as(player,{...eventDraft,ends_value:eventDraft.starts_value}))).ok,false);
   assert.equal((await request(status,'/rest/v1/rpc/publish_community_event',as(player,{...eventDraft,title_value:'   '}))).ok,false);
+
+  console.log('M2: publicaciones, reacciones, encuestas, eventos y permisos: correctos.');
 
   const clients = [player, friend, outsider].map((session) => realtime(status, session, conversationId));
   try {
