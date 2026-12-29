@@ -17,6 +17,121 @@ String eventDate(BuildContext context, DateTime value) {
   return '${MaterialLocalizations.of(context).formatMediumDate(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
 }
 
+// Title and location are canonical event fields available on both the feed
+// and detail. A neutral banner is used when no theme can be inferred.
+EventVisualKind eventVisualKind(String title, String location) {
+  var text = '$title $location'.toLowerCase();
+  for (final (from, to) in [
+    ('á', 'a'),
+    ('é', 'e'),
+    ('í', 'i'),
+    ('ó', 'o'),
+    ('ú', 'u'),
+    ('ü', 'u'),
+  ]) {
+    text = text.replaceAll(from, to);
+  }
+  final words = text.split(RegExp(r'[^a-z0-9]+')).toSet();
+  bool has(Iterable<String> values) => values.any(words.contains);
+  if (has([
+    'futbol',
+    'futsal',
+    'basquet',
+    'basket',
+    'baloncesto',
+    'voleibol',
+    'voley',
+    'deporte',
+    'deportes',
+    'deportivo',
+    'deportiva',
+    'campeonato',
+    'torneo',
+    'torneos',
+    'partido',
+    'partidos',
+    'basquetbol',
+    'basketball',
+    'atletismo',
+    'maraton',
+    'natacion',
+    'cancha',
+    'gimnasio',
+  ])) {
+    return EventVisualKind.sports;
+  }
+  if (has([
+    'fiesta',
+    'fiestas',
+    'festival',
+    'baile',
+    'danza',
+    'musica',
+    'concierto',
+    'conciertos',
+    'cultura',
+    'cultural',
+    'cine',
+    'karaoke',
+    'celebracion',
+    'feria',
+    'arte',
+    'artes',
+  ])) {
+    return EventVisualKind.celebration;
+  }
+  if (has([
+    'robotica',
+    'robot',
+    'robots',
+    'tecnologia',
+    'tecnologico',
+    'programacion',
+    'hackathon',
+    'software',
+    'hardware',
+    'ia',
+    'inteligencia',
+    'artificial',
+    'sistemas',
+    'computacion',
+    'informatica',
+    'ciberseguridad',
+    'electronica',
+    'innovacion',
+    'digital',
+  ])) {
+    return EventVisualKind.technology;
+  }
+  if (has([
+    'estudio',
+    'estudios',
+    'estudiar',
+    'academico',
+    'academica',
+    'lectura',
+    'libros',
+    'biblioteca',
+    'curso',
+    'cursos',
+    'clase',
+    'examen',
+    'calculo',
+    'matematicas',
+    'ciencia',
+    'ciencias',
+    'charla',
+    'conferencia',
+    'seminario',
+    'taller',
+    'investigacion',
+    'laboratorio',
+  ])) {
+    return EventVisualKind.study;
+  }
+  return EventVisualKind.general;
+}
+
 class EventBanner extends StatelessWidget {
   const EventBanner(this.event, {this.onTap, super.key});
   final CommunityEvent event;
@@ -24,60 +139,140 @@ class EventBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final c = theme.colorScheme;
-    final ink = c.onPrimaryContainer;
+    final tone = eventBannerTone(eventVisualKind(event.title, event.location));
+    const ink = eventBannerInk;
     return Material(
-      color: c.primaryContainer,
+      color: tone.start,
       borderRadius: BorderRadius.circular(FeedStyle.radius),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(Space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.bottomRight,
+            colors: [tone.start, tone.end],
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
             children: [
-              Row(
-                children: [
-                  Icon(Icons.calendar_month_rounded, color: ink),
-                  const SizedBox(width: Space.sm),
-                  Expanded(
-                    child: Text(
-                      'Evento universitario',
-                      style: theme.textTheme.labelLarge?.copyWith(color: ink),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        Positioned(
+                          right: -40,
+                          top: -32,
+                          child: Container(
+                            width: 210,
+                            height: 210,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: tone.accent.withValues(alpha: .20),
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: -12,
+                          top: -5,
+                          child: Container(
+                            width: 156,
+                            height: 156,
+                            decoration: BoxDecoration(
+                              color: tone.accent.withValues(alpha: .055),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: tone.accent.withValues(alpha: .17),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 7,
+                          top: 17,
+                          child: Transform.rotate(
+                            angle: -.13,
+                            child: Icon(
+                              tone.icon,
+                              size: 118,
+                              color: tone.accent.withValues(alpha: .15),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 10,
+                          top: 30,
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: tone.accent.withValues(alpha: .82),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (onTap != null)
-                    Icon(Icons.chevron_right_rounded, color: ink),
-                ],
-              ),
-              const SizedBox(height: Space.md),
-              Text(
-                event.title,
-                style: theme.textTheme.titleLarge?.copyWith(color: ink),
-              ),
-              const SizedBox(height: Space.md),
-              _EventLine(
-                Icons.schedule_rounded,
-                eventDate(context, event.startsAt),
-                color: ink,
-              ),
-              const SizedBox(height: Space.sm),
-              _EventLine(
-                Icons.location_on_outlined,
-                event.location,
-                color: ink,
-              ),
-              if (onTap != null) ...[
-                const SizedBox(height: Space.md),
-                Text(
-                  'Ver evento',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: ink,
-                    decoration: TextDecoration.underline,
-                  ),
                 ),
-              ],
+              ),
+              Padding(
+                padding: const EdgeInsets.all(Space.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(tone.icon, color: tone.accent, size: 22),
+                        const SizedBox(width: Space.sm),
+                        Expanded(
+                          child: Text(
+                            tone.label,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: tone.accent,
+                            ),
+                          ),
+                        ),
+                        if (onTap != null)
+                          const Icon(Icons.chevron_right_rounded, color: ink),
+                      ],
+                    ),
+                    const SizedBox(height: Space.md),
+                    Text(
+                      event.title,
+                      style: theme.textTheme.titleLarge?.copyWith(color: ink),
+                    ),
+                    const SizedBox(height: Space.md),
+                    _EventLine(
+                      Icons.schedule_rounded,
+                      eventDate(context, event.startsAt),
+                      color: ink,
+                    ),
+                    const SizedBox(height: Space.sm),
+                    _EventLine(
+                      Icons.location_on_outlined,
+                      event.location,
+                      color: ink,
+                    ),
+                    if (onTap != null) ...[
+                      const SizedBox(height: Space.md),
+                      Text(
+                        'Ver evento',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: ink,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
