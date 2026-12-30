@@ -67,6 +67,29 @@ class AccountController extends AsyncNotifier<AccountSnapshot> {
     await _refreshProfile();
   }
 
+  // Reflect a confirmed edit without restarting the session or onboarding.
+  void profileUpdated(
+    String id, {
+    required String displayName,
+    required String nickname,
+  }) {
+    final current = state.value?.profile;
+    if (current == null || current.id != id || !current.completed) return;
+    state = AsyncData(
+      AccountSnapshot(
+        AccountStage.ready,
+        AccountProfile(
+          id,
+          displayName,
+          nickname,
+          current.careerId,
+          current.semester,
+          true,
+        ),
+      ),
+    );
+  }
+
   Future<void> saveAcademics(String careerId, int? semester) async {
     await _repo.saveAcademics(careerId, semester);
     await _refreshProfile();

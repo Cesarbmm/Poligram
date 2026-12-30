@@ -179,7 +179,11 @@ Finder _screenScroll() => find
 Future<void> _tap(WidgetTester tester, String label) async {
   final finder = find.text(label).last;
   if (find.text(label).evaluate().isEmpty) {
-    await tester.scrollUntilVisible(finder, 200, scrollable: _screenScroll());
+    await tester.scrollUntilVisible(
+      find.text(label),
+      200,
+      scrollable: _screenScroll(),
+    );
   }
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
@@ -188,6 +192,46 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('Preferencias refleja el nickname guardado en Perfil', (
+    tester,
+  ) async {
+    await _open(tester, ThemeMode.light);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Perfil'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Editar perfil');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nickname'),
+      'Ana_Poli',
+    );
+    await _tap(tester, 'Guardar cambios');
+    await tester.tap(find.byTooltip('Preferencias'));
+    await tester.pumpAndSettle();
+    expect(find.text('@ana_poli'), findsOneWidget);
+    expect(find.text('@ana_epn'), findsNothing);
+  });
+
+  for (final scale in [1.5, 2.0]) {
+    testWidgets('Explorar y Perfil en 320 dp con escala $scale', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _open(tester, ThemeMode.dark);
+      for (final tab in ['Explorar', 'Perfil']) {
+        await tester.tap(find.widgetWithText(NavigationDestination, tab));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await _tap(tester, 'Editar perfil');
+      await _tap(tester, 'Guardar cambios');
+      expect(find.text('Editar perfil'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'edición propia conserva el borrador ante un fallo y guarda la privacidad',
     (tester) async {

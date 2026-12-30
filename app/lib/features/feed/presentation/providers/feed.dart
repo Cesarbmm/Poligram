@@ -17,6 +17,7 @@ final eventDetails = FutureProvider.autoDispose.family<EventDetails?, String>((
   id,
 ) {
   ref.watch(account.select((a) => a.value?.profile?.id));
+  ref.watch(recommendationRevision);
   return ref.watch(communityEventsRepository).findEvent(id);
 });
 

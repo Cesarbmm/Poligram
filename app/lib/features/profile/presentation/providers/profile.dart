@@ -93,6 +93,13 @@ class ProfileEditor extends Notifier<bool> {
     try {
       await ref.read(profileRepository).updateProfile(original, draft);
       if (ref.mounted && ref.read(account).value?.profile?.id == original.id) {
+        ref
+            .read(account.notifier)
+            .profileUpdated(
+              original.id,
+              displayName: draft.displayName,
+              nickname: draft.nickname,
+            );
         ref.invalidate(recommendationRevision);
       }
     } finally {

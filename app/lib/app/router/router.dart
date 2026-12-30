@@ -79,7 +79,13 @@ String? accountRedirect(
 
 final router = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
-  ref.listen(account, (_, _) => refresh.value++);
+  // A profile edit must not reparse the route while the editor is popping.
+  ref.listen(
+    account.select(
+      (state) => (state.hasError, state.value?.stage, state.value?.profile?.id),
+    ),
+    (_, _) => refresh.value++,
+  );
   ref.listen(authJourney.select((s) => s.recovery), (_, _) => refresh.value++);
   final previewEnabled = kDebugMode && ref.watch(allowPreview);
   final result = GoRouter(

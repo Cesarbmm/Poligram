@@ -91,6 +91,7 @@ class Reader implements FeedRepository {
 class EventsForTest implements CommunityEventsRepository {
   EventDraft? sent;
   bool joined = false;
+  bool visible = true;
   @override
   Future<String> publish(EventDraft draft) async {
     sent = draft;
@@ -103,23 +104,27 @@ class EventsForTest implements CommunityEventsRepository {
   }
 
   @override
-  Future<EventDetails?> findEvent(String id) async => EventDetails(
-    event: (
-      id: id,
-      communityId: 'club',
-      title: 'Taller de lectura',
-      location: 'Biblioteca',
-      startsAt: DateTime.now().toUtc().add(const Duration(days: 2)),
-      endsAt: DateTime.now().toUtc().add(const Duration(days: 2, hours: 1)),
-      status: EventStatus.scheduled,
-      capacity: null,
-    ),
-    description: 'Encuentro literario',
-    community: 'Club de lectura',
-    organizer: 'Estudiante',
-    participants: joined ? 1 : 0,
-    joined: joined,
-  );
+  Future<EventDetails?> findEvent(String id) async => !visible
+      ? null
+      : EventDetails(
+          event: (
+            id: id,
+            communityId: 'club',
+            title: 'Taller de lectura',
+            location: 'Biblioteca',
+            startsAt: DateTime.now().toUtc().add(const Duration(days: 2)),
+            endsAt: DateTime.now().toUtc().add(
+              const Duration(days: 2, hours: 1),
+            ),
+            status: EventStatus.scheduled,
+            capacity: null,
+          ),
+          description: 'Encuentro literario',
+          community: 'Club de lectura',
+          organizer: 'Estudiante',
+          participants: joined ? 1 : 0,
+          joined: joined,
+        );
 }
 
 void main() {
@@ -256,6 +261,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(events.joined, isTrue);
     expect(find.text('Asistencia confirmada'), findsOneWidget);
+
+    // M3 invalidates this revision when a relationship or block changes.
+    events.visible = false;
+    ProviderScope.containerOf(
+      tester.element(find.byType(EventDetailScreen)),
+      listen: false,
+    ).invalidate(recommendationRevision);
+    await tester.pumpAndSettle();
+    expect(find.text('Evento no disponible'), findsOneWidget);
+    expect(find.text('Taller de lectura'), findsNothing);
   });
 
   testWidgets('editor valida y conserva texto y audiencia tras fallo', (

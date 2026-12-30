@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:poligram/features/feed/presentation/screens/feed_screen.dart';
 import 'package:poligram/main.dart' as app;
+import 'package:poligram/shared/widgets/ui.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +77,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
     expect(find.byType(NavigationBar), findsOneWidget);
+    // Follow an actual author from the seeded feed, then return to Inicio.
+    final cards = find.byType(PostCard);
+    await waitFor(cards);
+    final author = tester.widget<PostCard>(cards.first).post.author;
+    final avatar = find.descendant(
+      of: cards.first,
+      matching: find.byType(StudentAvatar),
+    );
+    await tester.ensureVisible(avatar);
+    await tester.tap(avatar);
+    await waitFor(find.text('Publicaciones'));
+    expect(find.text(author), findsWidgets);
+    await tester.tap(find.byTooltip('Atrás'));
+    await waitFor(cards);
     for (final (tab, index) in [
       ('Explorar', 1),
       ('Crear', 2),
