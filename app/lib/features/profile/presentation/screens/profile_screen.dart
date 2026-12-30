@@ -416,6 +416,7 @@ class _Content extends StatelessWidget {
       children: [
         for (final entry in entries)
           Card(
+            margin: const EdgeInsets.only(bottom: Space.sm),
             child: ListTile(
               leading: Icon(
                 entry.eventId == null

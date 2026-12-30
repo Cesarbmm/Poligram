@@ -161,8 +161,10 @@ class _DiscoveryScreenState extends ConsumerState<DiscoveryScreen> {
           else
             for (final student in items.take(socialPageSize))
               Card(
+                margin: const EdgeInsets.only(bottom: Space.sm),
                 child: ListTile(
                   leading: StudentAvatar(student.displayName),
+                  titleTextStyle: Theme.of(context).textTheme.titleMedium,
                   title: Text(student.displayName),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

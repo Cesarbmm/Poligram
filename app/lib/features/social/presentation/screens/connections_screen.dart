@@ -79,11 +79,13 @@ class _ConnectionsScreenState extends ConsumerState<ConnectionsScreen> {
           else
             for (final person in items.take(socialPageSize))
               Card(
+                margin: const EdgeInsets.only(bottom: Space.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ListTile(
                       leading: StudentAvatar(person.displayName),
+                      titleTextStyle: Theme.of(context).textTheme.titleMedium,
                       title: Text(person.displayName),
                       subtitle: Text('@${person.nickname}'),
                       trailing: _section == ConnectionList.blocked
