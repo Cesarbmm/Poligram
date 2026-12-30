@@ -6,11 +6,11 @@
 
 Poligram es una red social estudiantil exclusiva para la comunidad EPN, orientada a descubrir personas, organizar actividades y participar en comunidades universitarias. Los eventos y las comunidades especializadas facilitan la participación en actividades universitarias.
 
-La Fase 0 entrega autenticación institucional por OTP local, onboarding reanudable, persistencia de sesión, navegación principal, temas claro/oscuro, feed y descubrimiento básicos, contratos de módulos, esquema PostgreSQL, RLS, Storage privado, Realtime y datos sintéticos. Cada integrante verifica su módulo sobre la [base validada en la Fase 0](validation.md).
+La Fase 0 entrega autenticación institucional por OTP local, onboarding reanudable, persistencia de sesión, navegación principal, temas claro/oscuro, feed y descubrimiento básicos, contratos de módulos, esquema PostgreSQL, RLS, Storage privado, Realtime y datos sintéticos. Cada integrante verifica su módulo sobre la [base validada en la Fase 0](docs/validation.md).
 
 ## 2. Entorno común
 
-Instala Git y las [versiones fijadas en el README](../README.md#herramientas). Coordina posibles actualizaciones con el equipo. En Windows, clona en una ruta corta sin tildes, como `C:\dev\Poligram`, para evitar los problemas registrados durante la validación. Si dispones de poca memoria, usa un AVD ligero o un teléfono por USB.
+Instala Git y las [versiones fijadas en el README](README.md#herramientas). Coordina posibles actualizaciones con el equipo. En Windows, clona en una ruta corta sin tildes, como `C:\dev\Poligram`, para evitar los problemas registrados durante la validación. Si dispones de poca memoria, usa un AVD ligero o un teléfono por USB.
 
 ## 3. Primera ejecución (Windows)
 
@@ -24,15 +24,15 @@ flutter doctor -v
 adb devices
 ```
 
-Inicia Docker y sigue los [comandos de ejecución local en PowerShell o Bash](../README.md#ejecutar-localmente). Sustituye el serial de ejemplo por el de `adb devices`. Si usas un teléfono USB, autoriza la depuración y ejecuta `run usb SERIAL` con el mismo script.
+Inicia Docker y sigue los [comandos de ejecución local en PowerShell o Bash](README.md#ejecutar-localmente). Sustituye el serial de ejemplo por el de `adb devices`. Si usas un teléfono USB, autoriza la depuración y ejecuta `run usb SERIAL` con el mismo script.
 
 ### Backend y cuentas
 
-Prueba el registro con las [cuentas sintéticas y Mailpit](../README.md#correo-y-cuentas-de-prueba). Conserva `.local/fixture-credentials.json` solo en tu equipo y usa Mailpit como servicio de correo del stack de desarrollo.
+Prueba el registro con las [cuentas sintéticas y Mailpit](README.md#correo-y-cuentas-de-prueba). Conserva `.local/fixture-credentials.json` solo en tu equipo y usa Mailpit como servicio de correo del stack de desarrollo.
 
 ## 4. Rutina diaria y persistencia
 
-Usa `start` y `stop` para conservar tus datos. Consulta los [comandos de desarrollo](../README.md#comandos-de-desarrollo) para migraciones y pruebas. Reserva `reset` para reinicios deliberados del entorno local.
+Usa `start` y `stop` para conservar tus datos. Consulta los [comandos de desarrollo](README.md#comandos-de-desarrollo) para migraciones y pruebas. Reserva `reset` para reinicios deliberados del entorno local.
 
 Cada integrante utiliza su propia base de datos y almacenamiento local. Las cinco bases no se sincronizan por Git. Para probar un chat o una reserva concurrente, conectar dos clientes a una misma instancia local (por ejemplo dos emuladores o emulador y teléfono USB). No exponer Supabase local a Internet ni deshabilitar RLS para facilitar las pruebas.
 
@@ -40,7 +40,7 @@ Cada integrante utiliza su propia base de datos y almacenamiento local. Las cinc
 
 Frontend: Flutter, Dart, Material 3, Riverpod y GoRouter. Backend: Supabase local mediante Docker, PostgreSQL, Auth, Storage privado y Realtime. El patrón es feature-first con MVVM, servicios y repositorios; las pantallas no acceden directamente a Supabase.
 
-Antes de escribir código, lee las [reglas del repositorio](../AGENTS.md), la [arquitectura](architecture/overview.md), el [modelo de datos](architecture/data-model.md) y los [contratos y rutas](contracts/modules.md).
+Antes de escribir código, lee las [reglas del repositorio](AGENTS.md), la [arquitectura](docs/architecture/overview.md), el [modelo de datos](docs/architecture/data-model.md) y los [contratos y rutas](docs/contracts/modules.md).
 
 Cada módulo conserva sus modelos específicos, repositorios y pantallas dentro de su feature. Los contratos comunes, tema, navegación y cliente de Supabase deben reutilizarse. Cualquier cambio transversal se acuerda con integración. Las migraciones se versionan en `supabase/migrations/`; no se modifican migraciones ya integradas ni se trasladan cambios manuales de Studio sin SQL versionado.
 
@@ -65,6 +65,8 @@ El equipo coordina la asignación nominal. Cada responsable implementa UI, repos
 **Aceptación:** una publicación creada aparece tras reiniciar la app; otros usuarios autorizados pueden consultarla e interactuar; usuarios no autorizados no acceden a ella ni a sus imágenes. El feed muestra estados vacíos, errores y carga.
 
 ### M3 — Perfil, amistades y exploración
+
+Consulta el [recorrido de M3 y sus pruebas](docs/m3.md).
 
 **Ámbito:** perfil propio y ajeno, avatar, portada, biografía, edición, privacidad, solicitudes de amistad, bloqueos, filtros y recomendaciones por grafo social.
 

@@ -102,6 +102,120 @@ const _dark = ColorScheme.dark(
   onPrimaryContainer: Color(0xfff2f2f3),
 );
 
+/// Scoped design tokens for the feed; M1 and the global shell keep their theme.
+abstract final class FeedStyle {
+  static const radius = 20.0;
+  static const innerRadius = 14.0;
+  static const motion = Duration(milliseconds: 180);
+  static const maxWidth = 680.0;
+}
+
+// Event art uses a dark, legible canvas in both app themes. The accents are
+// scoped to M2 and never change the colors used by onboarding or navigation.
+enum EventVisualKind { sports, study, celebration, technology, general }
+
+typedef EventBannerTone = ({
+  String label,
+  IconData icon,
+  Color start,
+  Color end,
+  Color accent,
+});
+
+EventBannerTone eventBannerTone(EventVisualKind kind) => switch (kind) {
+  EventVisualKind.sports => (
+    label: 'Deportes',
+    icon: Icons.sports_soccer_rounded,
+    start: const Color(0xff102b26),
+    end: const Color(0xff175746),
+    accent: const Color(0xff8ef4bc),
+  ),
+  EventVisualKind.study => (
+    label: 'Estudios',
+    icon: Icons.menu_book_rounded,
+    start: const Color(0xff15274b),
+    end: const Color(0xff23497b),
+    accent: const Color(0xffb2c9ff),
+  ),
+  EventVisualKind.celebration => (
+    label: 'Cultura y fiesta',
+    icon: Icons.celebration_rounded,
+    start: const Color(0xff361a48),
+    end: const Color(0xff612d54),
+    accent: const Color(0xffffb4d5),
+  ),
+  EventVisualKind.technology => (
+    label: 'Tecnología',
+    icon: Icons.memory_rounded,
+    start: const Color(0xff102941),
+    end: const Color(0xff16485c),
+    accent: const Color(0xff87e9ec),
+  ),
+  EventVisualKind.general => (
+    label: 'Evento universitario',
+    icon: Icons.event_rounded,
+    start: const Color(0xff15274b),
+    end: const Color(0xff273d71),
+    accent: const Color(0xffc4d1ff),
+  ),
+};
+
+const eventBannerInk = Color(0xfffaf9f6);
+
+ThemeData poligramFeedTheme(ThemeData base) {
+  final c = base.colorScheme;
+  final text = base.textTheme.apply(fontFamily: 'DM Sans');
+  TextStyle? heading(TextStyle? style) => style?.copyWith(
+    fontFamily: 'Outfit',
+    fontWeight: FontWeight.w700,
+    letterSpacing: -.35,
+    height: 1.2,
+  );
+  final type = text.copyWith(
+    headlineSmall: heading(text.headlineSmall),
+    titleLarge: heading(text.titleLarge),
+    titleMedium: heading(text.titleMedium),
+    labelLarge: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+  );
+  const cardShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(FeedStyle.radius)),
+  );
+  const fieldShape = BorderRadius.all(Radius.circular(FeedStyle.innerRadius));
+  return base.copyWith(
+    textTheme: type,
+    cardTheme: base.cardTheme.copyWith(
+      shape: cardShape.copyWith(side: BorderSide(color: c.outlineVariant)),
+    ),
+    inputDecorationTheme: base.inputDecorationTheme.copyWith(
+      fillColor: c.surfaceContainer,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: fieldShape,
+        borderSide: BorderSide(color: c.outlineVariant),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: fieldShape,
+        borderSide: BorderSide(color: c.primary, width: 2),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        textStyle: type.labelLarge,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: base.filledButtonTheme.style?.copyWith(
+        textStyle: WidgetStatePropertyAll(type.labelLarge),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: base.outlinedButtonTheme.style?.copyWith(
+        side: WidgetStatePropertyAll(BorderSide(color: c.outlineVariant)),
+      ),
+    ),
+  );
+}
+
 ThemeData poligramTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final scheme = dark ? _dark : _light;

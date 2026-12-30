@@ -14,10 +14,14 @@ import '../../features/auth/presentation/screens/preferences_screen.dart';
 import '../../features/auth/presentation/screens/verify_screen.dart';
 import '../../features/auth/presentation/screens/welcome.dart';
 import '../../features/communities/presentation/screens/community_screen.dart';
+import '../../features/feed/presentation/screens/create_screen.dart';
+import '../../features/feed/presentation/screens/event_screen.dart';
 import '../../features/feed/presentation/screens/feed_screen.dart';
 import '../../features/messaging/presentation/screens/messaging_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
+import '../../features/profile/presentation/screens/profile_edit_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
+import '../../features/social/presentation/screens/connections_screen.dart';
 import '../../features/social/presentation/screens/discovery.dart';
 import '../../shared/widgets/ui.dart';
 
@@ -161,18 +165,7 @@ final router = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [_route('/explorar', const DiscoveryScreen())],
           ),
-          StatefulShellBranch(
-            routes: [
-              _route(
-                '/crear',
-                const FeatureState(
-                  'Creación de publicaciones',
-                  'El editor de publicaciones y encuestas estará disponible en una próxima fase.',
-                  icon: Icons.add_box_outlined,
-                ),
-              ),
-            ],
-          ),
+          StatefulShellBranch(routes: [_route('/crear', const CreateScreen())]),
           StatefulShellBranch(
             routes: [_route('/comunidad', const CommunityScreen())],
           ),
@@ -180,6 +173,14 @@ final router = Provider<GoRouter>((ref) {
             routes: [_route('/perfil', const ProfileScreen())],
           ),
         ],
+      ),
+      _route(
+        '/perfil/editar',
+        const _Detail('Editar perfil', ProfileEditScreen()),
+      ),
+      _route(
+        '/amistades',
+        const _Detail('Amistades y solicitudes', ConnectionsScreen()),
       ),
       _route('/mensajes', const _Detail('Mensajes', MessagingScreen())),
       _route('/mensajes/:id', const _Detail('Conversación', MessagingScreen())),
@@ -222,13 +223,15 @@ final router = Provider<GoRouter>((ref) {
         ),
       ),
       _route(
-        '/eventos/:id',
-        const _Detail(
-          'Evento',
-          FeatureState(
-            'Detalle de evento',
-            'La agenda y reserva de cupos desde la app estarán disponibles en una próxima fase.',
-          ),
+        '/crear/evento',
+        const _Detail('Crear evento', CreateEventScreen()),
+      ),
+      GoRoute(
+        path: '/eventos/:id',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail('Evento', EventDetailScreen(state.pathParameters['id']!)),
         ),
       ),
       _route(

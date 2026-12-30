@@ -2,7 +2,7 @@
 
 Red social para la comunidad estudiantil de la Escuela Politécnica Nacional. La Fase 0 entrega acceso institucional por OTP, onboarding reanudable, un feed básico, descubrimiento de personas y los contratos de los módulos restantes.
 
-Para incorporarte al equipo, sigue la [guía técnica de onboarding](docs/ONBOARDING.md).
+Para incorporarte al equipo, sigue la [guía técnica de onboarding](GUIA_EQUIPO.md).
 
 ## Herramientas
 
@@ -88,3 +88,5 @@ Obtén `POLIGRAM_PUBLIC_KEY` de `supabase status -o json`. Cuando la prueba mues
 - [Referencias y skills](references/README.md)
 - [Validación de la Fase 0](docs/validation.md)
 - [Alcance de M1](docs/tasks/M1-auth-onboarding.md) y [cambios y validación local](docs/m1.md)
+- [M2 · Inicio y publicaciones](docs/m2.md)
+- [M3 · Perfil, amistades y exploración](docs/m3.md)
