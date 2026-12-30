@@ -1,6 +1,6 @@
 # Poligram
 
-Red social para la comunidad estudiantil de la Escuela Politécnica Nacional. La Fase 0 entrega acceso institucional por OTP, onboarding reanudable, un feed básico, descubrimiento de personas y los contratos de los módulos restantes.
+Red social para la comunidad estudiantil de la Escuela Politécnica Nacional. La base de `main` integra acceso institucional por OTP y onboarding (M1), Inicio y publicaciones (M2), perfiles, amistades y exploración (M3). Consulta el [flujo de trabajo del equipo](GUIA_EQUIPO.md#7-git-y-colaboración) para continuar con M4 y M5.
 
 Para incorporarte al equipo, sigue la [guía técnica de onboarding](GUIA_EQUIPO.md).
 
@@ -66,6 +66,7 @@ Usa el mismo prefijo PowerShell o Bash de los ejemplos.
 | `test` | Ejecuta análisis y pruebas Flutter de escritorio |
 | `test backend` | Crea un stack desechable en 55320–55324, prueba y elimina sus volúmenes |
 | `apk emulator` | Compila APK debug para el backend local del emulador |
+| `apk usb` | Compila el APK debug para teléfono. Con el backend iniciado y el teléfono conectado, ejecuta `adb -d reverse tcp:54321 tcp:54321` y luego `adb -d install -r app/build/app/outputs/flutter-apk/app-debug.apk`. Repite el reenvío al reconectar. |
 | `reset` | Solicita confirmación y reinicia los datos de este proyecto |
 
 En Windows, el arranque compila con Windows PowerShell un adaptador local para que Docker Desktop publique los servicios en loopback. En Bash sobre Windows usa Docker y Windows PowerShell en `PATH` si ejecutas Node para Windows.

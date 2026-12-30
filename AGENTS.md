@@ -20,7 +20,7 @@ Poligram es una red social para la comunidad estudiantil de la EPN. La fase 0 ti
 
 ## Trabajo en equipo
 
-- Integra en `develop` mediante `feat/*` o `fix/*`. Reserva `main` para versiones estables y `hotfix/*` para correcciones urgentes de main.
+- Integra cambios validados mediante PR desde la rama de cada integrante hacia `main`. Consulta la tabla de ramas en `GUIA_EQUIPO.md`. Conserva el historial compartido.
 - Usa Conventional Commits y requiere revisión del propietario afectado. En cambios de contratos, migraciones o componentes compartidos, solicita también revisión al integrante 1 y a los consumidores.
 - Ejecuta formato, análisis, pruebas Flutter y comprobaciones de backend pertinentes antes de integrar. Documenta comprobaciones bloqueadas con su error real.
 - Conserva el PDF y ZIP originales. Los originales, artefactos generados, credenciales y archivos locales quedan fuera del seguimiento de Git.

@@ -14,9 +14,9 @@ Los contratos entre módulos usan UUID y modelos inmutables. El feed usa identid
 
 ## Git y revisiones
 
-`main` aloja versiones estables y `develop` integración. Usa ramas breves `feat/*`, `fix/*` y `hotfix/*` desde main para urgencias. Integra un hotfix también a develop. Usa Conventional Commits, por ejemplo `feat(auth): verificar correo institucional`.
+`main` es la base estable. Cada integrante mantiene [una rama de módulo](../../GUIA_EQUIPO.md#7-git-y-colaboración) y abre los PR contra `main`. Usa Conventional Commits, por ejemplo `feat(auth): verificar correo institucional`.
 
-En GitHub configura reglas para main y develop con PR obligatorio, al menos una aprobación del responsable, resolución de conversaciones y los checks `Flutter` y `Supabase`. Bloquea force push y borrado de ramas protegidas. Agrega `.github/CODEOWNERS` con los handles reales antes de habilitar aprobación obligatoria de propietarios. La matriz anterior y la plantilla de PR definen la revisión mientras se configuran las identidades.
+En GitHub configura reglas para main con PR obligatorio, al menos una aprobación del responsable, resolución de conversaciones y los checks `Flutter` y `Supabase`. Bloquea force push y borrado de ramas protegidas. Agrega `.github/CODEOWNERS` con los handles reales antes de habilitar aprobación obligatoria de propietarios. La matriz anterior y la plantilla de PR definen la revisión mientras se configuran las identidades.
 
 Usa nombres de migración UTC `YYYYMMDDHHMMSS_descripcion.sql`. Coordina cambios a tablas, tipos y RPC compartidos con el dueño y los consumidores. Las migraciones fusionadas se corrigen con una migración posterior.
 

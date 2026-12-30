@@ -19,7 +19,7 @@ Clona la base de integración y comprueba que Flutter y ADB detecten tu disposit
 ```powershell
 git clone https://github.com/Cesarbmm/Poligram.git
 cd Poligram
-git switch develop
+git switch main
 flutter doctor -v
 adb devices
 ```
@@ -100,26 +100,40 @@ Consulta el [recorrido de M3 y sus pruebas](docs/m3.md).
 | Comunidades, eventos, cupos y artículos | M4 | Feed, perfil, chat |
 | Conversaciones y notificaciones | M5 | Todos |
 
-Ningún módulo debe importar vistas internas de otro para obtener datos. Los contratos compartidos se modifican con acuerdo de los propietarios implicados. Los módulos M2–M5 comienzan en paralelo después de verificar el entorno.
+Ningún módulo debe importar vistas internas de otro para obtener datos. Los contratos compartidos se modifican con acuerdo de los propietarios implicados.
+
+M1, M2 y M3 ya están en `main`. Si tu base local es anterior, inicia el stack con `start` y ejecuta `migrate` con el mismo wrapper antes de abrir la app. Conserva los datos existentes.
+
+- M4 puede ampliar Comunidad y Mis planes a partir de `CommunityEventsRepository`. M2 ya ofrece creación, detalle y reserva de eventos y referencias a artículos. Coordina los cambios de ese contrato y comprueba el efecto en Inicio y en la actividad de Perfil.
+- M5 puede conectar Mensajes y Notificaciones con los contratos de conversaciones y Realtime. Aplica los bloqueos de M3, comprueba las membresías de M4 y vuelve a validar la audiencia de las referencias antes de mostrar contenido o firmar imágenes.
 
 ## 7. Git y colaboración
 
-Ramas permanentes `main` (entregas estables) y `develop` (integración). Ramas temporales `feat/*`, `fix/*`; `hotfix/*` solo desde main para urgencias, reintegrando el arreglo en develop.
+`main` es la base estable. Cada integrante conserva su rama después de integrar.
 
-Ejemplo:
+| Módulo | Rama |
+| --- | --- |
+| M1 | `feat/auth-onboarding` |
+| M2 | `feat/m2-armonia-visual` |
+| M3 | `feat/m3-perfil-social` |
+| M4 | `feat/m4-comunidades-eventos-marketplace` |
+| M5 | `feat/m5-mensajeria-notificaciones` |
+
+Para actualizar M4 desde un árbol limpio, usa el siguiente flujo. En los demás módulos, sustituye el nombre de rama. Si hay cambios locales, guárdalos antes de cambiar de rama.
 
 ```bash
-git switch develop
-git pull --ff-only origin develop
-git switch -c feat/feed-publicaciones
+git fetch origin
+git switch feat/m4-comunidades-eventos-marketplace
+git merge --ff-only origin/feat/m4-comunidades-eventos-marketplace
+git merge origin/main
 # Implementar, probar y revisar cambios
 git status
 git add <archivos_de_la_tarea>
-git commit -m "feat(feed): crear publicaciones persistentes"
-git push -u origin feat/feed-publicaciones
+git commit -m "feat(communities): listar comunidades visibles"
+git push origin HEAD
 ```
 
-Abrir Pull Request hacia `develop`, obtener revisión de al menos otro integrante y pasar los checks. Usar squash merge para ramas de tarea; conservar una estrategia consistente para releases de develop a main. El responsable debe comprobar que las protecciones y CI estén activas en GitHub; su existencia no se acredita únicamente por el README. No hacer push directo a main/develop, force push ni integrar cambios de otros módulos sin coordinación. No subir APK, cachés, volúmenes, secretos ni datos de usuarios reales. Conservar el lockfile de dependencias.
+Abre un Pull Request hacia `main`, solicita revisión al propietario y espera los checks Flutter y Supabase. Para cambios compartidos incluye a M1 y a los consumidores. Usa merge conservando los commits de cada rama. Si el avance rápido falla, revisa las divergencias con el responsable. Evita push directo a main y force push. Comprueba las protecciones en GitHub. Mantén el lockfile en Git y excluye APK, cachés, volúmenes, secretos y datos reales.
 
 ## 8. Criterios de UI/UX y seguridad comunes
 
@@ -129,7 +143,7 @@ Utilizar RLS y permisos mínimos, buckets privados, consultas paginadas y valida
 
 ## 9. Definición de terminado y primera integración
 
-Una tarea está terminada cuando cumple su criterio de aceptación, persiste datos, pasa las pruebas relevantes, respeta seguridad y funciona en ambos temas; además, su PR debe ser revisado e integrado en develop. Verificar formato, análisis, pruebas y migraciones con los scripts existentes. Adjuntar evidencia breve de la interacción y de una prueba negativa relevante. No declarar funcionalidad terminada si solo existe una pantalla o un contrato.
+Una tarea está terminada cuando cumple su criterio de aceptación, persiste datos, pasa las pruebas relevantes, respeta seguridad y funciona en ambos temas. Su PR debe ser revisado e integrado en `main`. Verificar formato, análisis, pruebas y migraciones con los scripts existentes. Adjuntar evidencia breve de la interacción y de una prueba negativa relevante. No declarar funcionalidad terminada si solo existe una pantalla o un contrato.
 
 Primer hito común: dos usuarios autenticados contra la misma instancia pueden crear una publicación, descubrirse, participar en una comunidad y evento, y conversar; sus datos persisten después de reiniciar la aplicación. Hito previo obligatorio: al menos un segundo integrante debe reproducir el setup y arrancar el proyecto desde un clon limpio usando su propio entorno local.
 
