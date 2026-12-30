@@ -1,8 +1,6 @@
-import 'dart:math';
-
-import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/media/gallery_image.dart';
 import '../../../communities/domain/repositories/community_repository.dart';
 import '../../domain/repositories/feed_repository.dart';
 
@@ -26,20 +24,7 @@ class SupabaseFeed implements FeedRepository {
   }
 
   @override
-  Future<PostPhoto?> choosePhoto() async {
-    final bytes = await const MethodChannel('poligram/post_photo')
-        .invokeMethod<Uint8List>('choose');
-    return bytes == null ? null : PostPhoto(bytes);
-  }
-
-  String _newId() {
-    final random = Random.secure();
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAllMapped(
-      RegExp('[xy]'),
-      (match) => (match[0] == 'x' ? random.nextInt(16) : 8 + random.nextInt(4))
-          .toRadixString(16),
-    );
-  }
+  Future<PostPhoto?> choosePhoto() => pickGalleryImage();
 
   @override
   Future<String> publish(Draft draft) async {
@@ -48,7 +33,8 @@ class SupabaseFeed implements FeedRepository {
     String? path;
     try {
       if (draft.photo case final photo?) {
-        path = '${_newId()}/${_client.auth.currentUser!.id}.${photo.extension}';
+        path =
+            '${newMediaId()}/${_client.auth.currentUser!.id}.${photo.extension}';
         await bucket.uploadBinary(
           path,
           photo.bytes,
@@ -133,17 +119,14 @@ class SupabaseFeed implements FeedRepository {
 
   @override
   Future<List<Comment>> comments(String id, int limit) async {
-    final rows = await _client
-        .from('comments')
-        .select('body,created_at,profiles!inner(display_name)')
-        .eq('post_id', id)
-        .order('created_at')
-        .order('id')
-        .limit(limit);
+    final rows = await _client.rpc<List<dynamic>>(
+      'post_comments',
+      params: {'target_id': id, 'item_limit': limit},
+    );
     return [
       for (final row in rows)
         (
-          author: row['profiles']['display_name'] as String,
+          author: row['display_name'] as String,
           text: row['body'] as String,
           createdAt: DateTime.parse(row['created_at']).toUtc(),
         ),

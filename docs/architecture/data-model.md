@@ -46,7 +46,7 @@ erDiagram
 
 | Dominio | Entidades y campos principales | Estados y visibilidad |
 | --- | --- | --- |
-| Identidad | `profiles(id, display_name, nickname, career_id, semester, avatar_path, cover_path, status, onboarding_completed_at)`, `profile_settings(user_id, discoverable)` | `active` o `suspended`. Borrador propio verificable, perfil social para miembros activos. El correo permanece en Auth |
+| Identidad | `profiles(id, display_name, nickname, career_id, semester, bio, avatar_path, cover_path, status, onboarding_completed_at)`, `profile_settings(user_id, discoverable)` | `active` o `suspended`. Borrador propio verificable, perfil social para miembros activos. El correo permanece en Auth |
 | Catálogo | `academic_units(id, code, name)`, `careers(id, unit_id, code, name, modality, admission_2026_b, level_count, previous_level_count)`, `career_interests(career_id, interest_id, weight)`, `interests(id, slug, name, category)`, `user_interests(user_id, interest_id)` | Catálogo para cuentas verificadas. Selecciones propias. Modalidad presencial o dual |
 | Social | `friendships(user_low, user_high, requested_by, status, responded_at)`, `user_blocks(blocker_id, blocked_id)` | `pending`, `accepted`, `rejected`. Un par canónico por amistad y bloqueo dirigido con efecto para ambos sentidos |
 | Feed | `posts(author_id, community_id, event_id, audience, body, published_at, removed_at)`, `post_media`, `post_tags(post_id, interest_id)`, `comments`, `reactions`, `saved_posts` | `institution`, `friends`, `self`, `community`. Retiro con fecha. Los hijos heredan la audiencia del post. Los guardados son privados. `post_listing_refs` exige además visibilidad del artículo y no copia sus datos |
@@ -83,3 +83,11 @@ La clave compuesta de `career_interests` evita duplicados. RLS permite solo lect
 Personas pondera Jaccard de intereses (40 %), amigos en común (30 %), afinidad académica (15 %) y comunidades (15 %). Cada término está entre 0 y 1. La afinidad académica vale 1 para la misma carrera y 0,5 para la misma unidad. Se redistribuye el peso de las señales faltantes. Se excluyen el propio perfil, amistades y solicitudes pendientes, bloqueos, suspensiones y perfiles que desactivaron su descubrimiento.
 
 Feed aplica la audiencia de cada publicación antes de puntuar. Usa Jaccard de etiquetas con intereses (50 %), recencia con vida media de 7 días (30 %) y cercanía (20 %). Si faltan intereses, redistribuye el peso sobre recencia y cercanía. Los posts vinculados con eventos concluidos o cancelados salen del ranking. Las publicaciones generales se siguen pudiendo consultar en su ruta de detalle.
+
+## Perfil y relaciones de M3
+
+`profiles.bio` guarda hasta 300 caracteres. `profile_settings.discoverable` controla la inclusión en Explorar y la enumeración de perfiles ajenos. La lectura puntual por UUID mediante `profile_by_id` preserva los enlaces de publicaciones y amistades. La visibilidad del perfil y de las fotos enlazadas exige que ambos usuarios estén activos y que ninguno haya bloqueado al otro. Las imágenes pendientes quedan restringidas a su titular.
+
+`change_connection` serializa las escrituras sobre la clave canónica de `friendships` y los dos sentidos de `user_blocks`. Una solicitud rechazada solo puede reabrirse si la inicia quien la recibió. Una solicitud cruzada conserva una única fila pendiente hasta que la acepte su receptor. Un bloqueo elimina la amistad o solicitud, y al desbloquear la cuenta se puede solicitar una amistad nueva.
+
+`profile_content` usa la audiencia de `posts`, `post_media` y `events`. Un anuncio sale de Actividad al terminar el evento o al cambiar su estado a completado o cancelado. El autor puede abrirlo en Historial y las fotos siguen ligadas al post original. Los objetos de Storage y los detalles se consultan con sus permisos vigentes.

@@ -22,10 +22,23 @@
 ## M2 · Inicio
 `feed_page(section, page_offset, page_size, as_of, target_post)` aplica la audiencia antes del ranking. Devuelve hasta 50 elementos por página con hora de corte del servidor y desempate por fecha e ID. Para ti conserva el 50/30/20 original, Amigos exige amistad aceptada y Guardados ordena por fecha de guardado del usuario. El detalle por UUID conserva la audiencia y permite consultar eventos históricos. Las etiquetas describen intereses, nunca otorgan permisos.
 
+## M3 · Perfil y relaciones
+
+| Operación | Comportamiento |
+| --- | --- |
+| `profile_by_id(target_id)` | Perfil propio o ajeno visible para un miembro activo. Devuelve nombre, nickname, biografía, carrera, nivel y rutas privadas de avatar y portada. Rechaza el acceso al otro perfil cuando existe un bloqueo en cualquiera de los dos sentidos. |
+| `update_my_profile(draft)` | Solo escribe el perfil y la preferencia del titular de la sesión. Acepta nombre visible, nickname, biografía de hasta 300 caracteres, preferencia de descubrimiento y rutas de avatar o portada. Una ruta nula quita la imagen. Un campo omitido conserva su valor. Valida unicidad del nickname y propiedad de cada objeto. |
+| `explore_people(query_text, unit_filter, career_filter, page_size, page_offset)` | Búsqueda por prefijo con filtros de unidad y carrera. Una consulta vacía usa las señales y los pesos de `recommend_people` con filtros antes de paginar. Excluye al propio perfil, cuentas inactivas, no descubribles y bloqueos. Las recomendaciones excluyen también amistades y solicitudes pendientes. |
+| `change_connection(target_id, action)` | Acciones `request`, `accept`, `reject`, `cancel`, `remove`, `block` y `unblock` sobre el par de cuentas. Solo el receptor acepta o rechaza. Solo el remitente cancela. Bloquear elimina la relación y desbloquear elimina exclusivamente el bloqueo propio. `accept_friendship` conserva su firma original. |
+| `connection_state(target_id)` y `my_connections(section, page_offset, page_size)` | Estado de la relación con una persona y listas privadas de solicitudes recibidas, enviadas, amistades y bloqueos propios. |
+| `profile_content(target_id, section, page_offset, page_size)` | Aplica RLS a publicaciones, imágenes y eventos. `posts` muestra publicaciones ordinarias, `photos` muestra publicaciones visibles con foto, `activity` muestra eventos programados que aún no han terminado y `history` devuelve eventos concluidos o cancelados al autor del anuncio. |
+| `post_comments(target_id, item_limit)` | Conserva los nombres de los autores de comentarios visibles tras desactivar su descubrimiento. Comprueba audiencia y bloqueos antes de devolver los resultados. |
+
+La edición usa `/perfil/editar` y las relaciones se administran en `/amistades`. La ruta `/personas/:id` abre el perfil consultado por UUID.
+
 ## Operaciones futuras
 
 - Feed y creación. `publishPost(draft)`, `comment(postId, body)`, `react(postId, kind)`, `savePost(postId)` y `vote(pollId, optionId)`. RLS controla audiencia. La publicación y sus etiquetas y referencias se confirman juntas.
-- Perfil y social. `searchProfiles(nicknamePrefix)`, `requestFriendship(userId)`, `blockUser(userId)`, `updateDiscoveryPreference(enabled)`. El prefijo del nickname usa el índice y la búsqueda excluye cuentas que desactivaron descubrimiento.
 - Comunidades. `listCommunities(kind)`, `joinCommunity(id)`, `changeMemberRole(id, userId, role)`, `listEvents(communityId, from)`, `reserveEvent(id)`, `listMarketplace(communityId)`. El tipo de comunidad declara la capacidad. Los roles son dueño, moderador y miembro.
 - Mensajería. `listConversations()`, `subscribeMessages(id)`, `sendMessage(id, draft)`, `requestConversation(userId)`, `markNotificationRead(id)`. Los primeros tipos de mensaje son texto, foto o referencia a una publicación o evento. Los archivos de chat aceptan JPEG, PNG y WebP hasta 5 MiB. Las nuevas mutaciones requieren autorización explícita y pruebas de RLS.
 - Moderación. `report(target, reason)`, `resolveReport(id, decision)`. Los estados son `open`, `reviewing`, `resolved` y `dismissed`. Las acciones son registros restringidos.
@@ -38,7 +51,7 @@
 | Onboarding | `/onboarding/identidad`, `/onboarding/estudios`, `/onboarding/intereses`, `/onboarding/listo` |
 | Ramas | `/inicio`, `/explorar`, `/crear`, `/comunidad`, `/perfil` |
 | Detalles | `/personas/:id`, `/publicaciones/:id`, `/comunidades/:id`, `/eventos/:id`, `/marketplace/:id` |
-| Destinos | `/marketplace`, `/mensajes`, `/mensajes/:id`, `/notificaciones`, `/preferencias`, `/preferencias/intereses` |
+| Destinos | `/perfil/editar`, `/amistades`, `/marketplace`, `/mensajes`, `/mensajes/:id`, `/notificaciones`, `/preferencias`, `/preferencias/intereses` |
 | Debug | `/desarrollo/componentes` |
 
 Un autor conserva el detalle de publicaciones y fotos según audiencia. Los eventos concluidos salen del feed recomendado y se consultarán desde un historial explícito. Sus detalles siguen bajo las reglas de membresía y bloqueo.

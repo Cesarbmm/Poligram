@@ -5,6 +5,7 @@ import 'package:poligram/app/theme/appearance.dart';
 import 'package:poligram/features/auth/domain/repositories/account_repository.dart';
 import 'package:poligram/features/auth/presentation/providers/account.dart';
 import 'package:poligram/features/feed/presentation/providers/feed.dart';
+import 'package:poligram/features/profile/presentation/providers/profile.dart';
 import 'package:poligram/features/social/presentation/providers/discovery.dart';
 import 'package:poligram/main.dart';
 
@@ -68,7 +69,22 @@ void main() {
           accountRepository.overrideWithValue(TestAccounts(profile)),
           initialAppearance.overrideWithValue(ThemeMode.dark),
           feed.overrideWith((ref) async => []),
-          people.overrideWith((ref) async => []),
+          explorePeople.overrideWith((ref, filters) async => []),
+          profileDetails.overrideWith(
+            (ref, id) async => (
+              id: id,
+              nickname: 'estudiante',
+              displayName: 'Estudiante',
+              bio: '',
+              avatarPath: null,
+              coverPath: null,
+              careerId: 'career',
+              careerName: 'Computación',
+              semester: 4,
+              discoverable: true,
+            ),
+          ),
+          profileContent.overrideWith((ref, page) async => []),
         ],
         child: const PoligramApp(),
       ),
