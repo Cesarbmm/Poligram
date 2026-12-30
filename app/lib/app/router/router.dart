@@ -19,7 +19,9 @@ import '../../features/feed/presentation/screens/event_screen.dart';
 import '../../features/feed/presentation/screens/feed_screen.dart';
 import '../../features/messaging/presentation/screens/messaging_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
+import '../../features/profile/presentation/screens/profile_edit_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
+import '../../features/social/presentation/screens/connections_screen.dart';
 import '../../features/social/presentation/screens/discovery.dart';
 import '../../shared/widgets/ui.dart';
 
@@ -171,6 +173,14 @@ final router = Provider<GoRouter>((ref) {
             routes: [_route('/perfil', const ProfileScreen())],
           ),
         ],
+      ),
+      _route(
+        '/perfil/editar',
+        const _Detail('Editar perfil', ProfileEditScreen()),
+      ),
+      _route(
+        '/amistades',
+        const _Detail('Amistades y solicitudes', ConnectionsScreen()),
       ),
       _route('/mensajes', const _Detail('Mensajes', MessagingScreen())),
       _route('/mensajes/:id', const _Detail('Conversación', MessagingScreen())),

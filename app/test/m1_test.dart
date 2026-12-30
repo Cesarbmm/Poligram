@@ -14,6 +14,7 @@ import 'package:poligram/features/auth/presentation/providers/preview.dart';
 import 'package:poligram/features/auth/presentation/widgets/art.dart';
 import 'package:poligram/features/auth/presentation/widgets/entry_theme.dart';
 import 'package:poligram/features/feed/presentation/providers/feed.dart';
+import 'package:poligram/features/profile/presentation/providers/profile.dart';
 import 'package:poligram/features/social/presentation/providers/discovery.dart';
 import 'package:poligram/main.dart';
 
@@ -179,7 +180,23 @@ Future<void> launch(
           large ? ThemeMode.dark : ThemeMode.light,
         ),
         feed.overrideWith((ref) async => []),
-        people.overrideWith((ref) async => []),
+        explorePeople.overrideWith((ref, filters) async => []),
+        profileDetails.overrideWith((ref, id) async {
+          final profile = ref.watch(account).value!.profile!;
+          return (
+            id: id,
+            nickname: profile.nickname!,
+            displayName: profile.displayName!,
+            bio: '',
+            avatarPath: null,
+            coverPath: null,
+            careerId: profile.careerId!,
+            careerName: '',
+            semester: profile.semester,
+            discoverable: true,
+          );
+        }),
+        profileContent.overrideWith((ref, page) async => []),
       ],
       child: const PoligramApp(),
     ),

@@ -7,6 +7,8 @@ import '../../../communities/domain/repositories/community_repository.dart';
 import '../../../communities/data/repositories/supabase_events.dart';
 import '../../domain/repositories/feed_repository.dart';
 
+final publicationsRevision = Provider((ref) => Object());
+
 final communityEventsRepository = Provider<CommunityEventsRepository>(
   (ref) => SupabaseEvents(ref.watch(backend)),
 );
@@ -28,6 +30,7 @@ class EventActions extends Notifier<bool> {
     try {
       final id = await ref.read(communityEventsRepository).publish(draft);
       if (!ref.mounted) return null;
+      ref.invalidate(publicationsRevision);
       ref.invalidate(feed);
       ref.read(feedSection.notifier).select(FeedSection.recommended);
       return id;
@@ -98,6 +101,7 @@ class Publisher extends Notifier<bool> {
     try {
       final id = await ref.read(feedRepository).publish(draft);
       if (!ref.mounted) return null;
+      ref.invalidate(publicationsRevision);
       ref.read(feedSection.notifier).select(FeedSection.recommended);
       ref.invalidate(feed);
       return id;
@@ -110,12 +114,14 @@ class Publisher extends Notifier<bool> {
 final publisher = NotifierProvider.autoDispose<Publisher, bool>(Publisher.new);
 final activity = FutureProvider.autoDispose.family<Activity, String>((ref, id) {
   ref.watch(account.select((a) => a.value?.profile?.id));
+  ref.watch(recommendationRevision);
   return ref.watch(feedRepository).activity(id);
 });
 
 final comments = FutureProvider.autoDispose
     .family<List<Comment>, ({String id, int limit})>((ref, key) {
       ref.watch(account.select((a) => a.value?.profile?.id));
+      ref.watch(recommendationRevision);
       return ref.watch(feedRepository).comments(key.id, key.limit);
     });
 
@@ -133,6 +139,7 @@ class Interaction extends Notifier<bool> {
       await ref.read(feedRepository).editPost(id, body.trim());
       if (!ref.mounted) return false;
       ref.invalidate(postDetails(id));
+      ref.invalidate(publicationsRevision);
       ref.invalidate(feed);
       ref.invalidate(nextPage);
       return true;
@@ -175,6 +182,7 @@ final feed = FutureProvider.autoDispose((ref) {
 final nextPage = FutureProvider.autoDispose
     .family<List<FeedPost>, ({int offset, String? snapshot})>((ref, key) {
       ref.watch(account.select((a) => a.value?.profile?.id));
+      ref.watch(recommendationRevision);
       return ref
           .watch(feedRepository)
           .rankedFeed(
@@ -189,9 +197,11 @@ final postDetails = FutureProvider.autoDispose.family<FeedPost?, String>((
   id,
 ) {
   ref.watch(account.select((value) => value.value?.profile?.id));
+  ref.watch(recommendationRevision);
   return ref.watch(feedRepository).findPost(id);
 });
 final postPhoto = FutureProvider.autoDispose.family<Uri, String>((ref, path) {
   ref.watch(account.select((value) => value.value?.profile?.id));
+  ref.watch(recommendationRevision);
   return ref.watch(feedRepository).privatePhoto(path);
 });

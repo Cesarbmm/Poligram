@@ -390,6 +390,8 @@ export async function verifyStack(stack) {
   assert.match(await bookings.find((response) => !response.ok).text(), /No quedan cupos/);
   console.log('RLS de conversaciones, Realtime y operaciones concurrentes: correctos.');
 
+  const m3 = await verifyM3(stack, status, newcomer, outsider, player, careers, { ...event, id: eventId }, published);
+
   await delay(15000);
   await json(status, '/auth/v1/recover', { method: 'POST', body: { email } });
   const recovery = await otp(stack, email, 'Recupera', confirmation.id);
@@ -416,11 +418,162 @@ export async function verifyStack(stack) {
     if (!healthy) await delay(500);
   }
   assert.ok(healthy, 'Auth no recuperó el servicio después del reinicio.');
-  await signIn(status, email, newPassword);
+  const restored = await signIn(status, email, newPassword);
+  const [restoredProfile] = await json(status, '/rest/v1/profiles?id=eq.' + m3.me, { token: restored.access_token });
+  assert.equal(restoredProfile.bio, m3.bio);
+  assert.equal(restoredProfile.cover_path, m3.coverPath);
+  assert.ok((await rpc(status, 'my_connections', restored, { section: 'blocked' })).some((row) => row.id === m3.other));
+  const restoredCover = await request(status, '/storage/v1/object/authenticated/covers/' + m3.coverPath,
+    { token: restored.access_token });
+  assert.ok(restoredCover.ok);
+  assert.deepEqual(Buffer.from(await restoredCover.arrayBuffer()), image);
   const persistedPhoto = await request(status, privatePath, { token: (await signIn(status, fixtureEmail(2), fixture.password)).access_token });
   assert.ok(persistedPhoto.ok);
   assert.deepEqual(Buffer.from(await persistedPhoto.arrayBuffer()), image);
   console.log('Persistencia de Auth, PostgreSQL y Storage después de detener y arrancar: correcta.');
+}
+
+async function verifyM3(stack, status, newcomer, outsider, player, careers, event, published) {
+  const me = newcomer.user.id;
+  const other = outsider.user.id;
+  const content = (session, target_id, section) => rpc(status, 'profile_content', session, {
+    target_id, section, page_size: 50,
+  });
+  const search = (session, query_text, filters = {}) =>
+    rpc(status, 'explore_people', session, { query_text, ...filters });
+  const getProfile = (session, id) => json(status, '/rest/v1/profiles?id=eq.' + id, { token: session.access_token });
+  const change = (session, target_id, action) => rpc(status, 'change_connection', session, { target_id, action });
+  const state = (session, target_id) => rpc(status, 'connection_state', session, { target_id });
+  const reject = async (name, session, params) =>
+    assert.equal((await request(status, '/rest/v1/rpc/' + name, as(session, params))).ok, false);
+
+  const bio = 'Exploración y proyectos estudiantiles.';
+  const nickname = 'm3_' + randomUUID().slice(0, 8);
+  const prefix = '@' + nickname.toUpperCase();
+  const newProfile = { display_name: 'Perfil para integración', nickname, bio, discoverable: false };
+  const coverPath = me + '/' + randomUUID() + '.png';
+  const avatarPath = me + '/' + randomUUID() + '.png';
+  const gallery = (bucket, path) => '/storage/v1/object/' + bucket + '/' + path;
+  const download = (session, bucket, path) =>
+    request(status, '/storage/v1/object/authenticated/' + bucket + '/' + path, { token: session.access_token });
+  const upload = (session, bucket, path) =>
+    request(status, gallery(bucket, path), { ...as(session, image), headers: { 'Content-Type': 'image/png' } });
+
+  assert.equal((await upload(outsider, 'covers', coverPath)).ok, false);
+  for (const [bucket, path] of [['covers', coverPath], ['avatars', avatarPath]]) {
+    const response = await upload(newcomer, bucket, path);
+    assert.ok(response.ok, await response.text());
+    assert.equal((await download(outsider, bucket, path)).ok, false);
+  }
+  await reject('update_my_profile', outsider, { draft: { cover_path: coverPath } });
+  await reject('update_my_profile', outsider, { draft: { id: me, bio: 'Cambio ajeno' } });
+  await reject('update_my_profile', newcomer, { draft: { bio: 'a'.repeat(301) } });
+  await reject('update_my_profile', newcomer, { draft: { nickname: 'prueba_002' } });
+  assert.equal((await request(status, '/rest/v1/rpc/update_my_profile', {
+    method: 'POST', body: { draft: newProfile },
+  })).ok, false);
+
+  await rpc(status, 'update_my_profile', newcomer, {
+    draft: { ...newProfile, avatar_path: avatarPath, cover_path: coverPath },
+  });
+  assert.deepEqual(await getProfile(outsider, me), []);
+  const profile = await rpc(status, 'profile_by_id', outsider, { target_id: me });
+  assert.equal(profile.bio, bio);
+  assert.equal(profile.avatar_path, avatarPath);
+  assert.equal(profile.cover_path, coverPath);
+  const hiddenComment = 'Comentario visible sin participar en Explorar';
+  await rpc(status, 'interact_post', newcomer, { target_id: published, action: 'comment', value: hiddenComment });
+  const comments = await rpc(status, 'post_comments', outsider, { target_id: published, item_limit: 100 });
+  assert.ok(comments.some((row) => row.body === hiddenComment && row.display_name === newProfile.display_name));
+  assert.deepEqual(await search(outsider, prefix), []);
+  assert.ok(!(await rpc(status, 'recommend_people', outsider, { item_limit: 50 })).some((row) => row.id === me));
+  const privateCover = await download(outsider, 'covers', coverPath);
+  assert.ok(privateCover.ok, await privateCover.clone().text());
+  assert.deepEqual(Buffer.from(await privateCover.arrayBuffer()), image);
+  const clear = await rpc(status, 'update_my_profile', newcomer, { draft: { avatar_path: null, discoverable: true } });
+  assert.equal(clear.old_avatar, avatarPath);
+  const removed = await request(status, gallery('avatars', avatarPath), as(newcomer, undefined, 'DELETE'));
+  assert.ok(removed.ok, await removed.text());
+  assert.equal((await download(newcomer, 'avatars', avatarPath)).ok, false);
+
+  assert.deepEqual((await search(outsider, prefix)).map((row) => row.id), [me]);
+  assert.deepEqual((await search(outsider, 'Perfil para')).map((row) => row.id), [me]);
+  assert.deepEqual(await search(outsider, '%'), []);
+  const career = careers.find((item) => item.id === profile.career_id);
+  assert.deepEqual((await search(outsider, prefix, { career_filter: career.id })).map((row) => row.id), [me]);
+  assert.deepEqual(await search(outsider, prefix, { career_filter: careers.find((item) => item.id !== career.id).id }), []);
+  const firstPage = await search(outsider, 'prueba_', { page_size: 3 });
+  const nextPage = await search(outsider, 'prueba_', { page_size: 3, page_offset: 3 });
+  assert.equal(new Set([...firstPage, ...nextPage].map((row) => row.id)).size, 6);
+
+  const friendsPost = await rpc(status, 'publish_post', newcomer, { draft: {
+    body: 'Publicación solo para amistades', audience: 'friends',
+  } });
+  const seesFriendsPost = async () => (await content(outsider, me, 'posts')).some((entry) => entry.id === friendsPost);
+  assert.equal(await seesFriendsPost(), false);
+  await change(newcomer, other, 'request');
+  assert.equal(await state(newcomer, other), 'outgoing');
+  assert.equal(await state(outsider, me), 'incoming');
+  await reject('change_connection', newcomer, { target_id: other, action: 'accept' });
+  assert.ok((await rpc(status, 'my_connections', outsider, { section: 'incoming' })).some((row) => row.id === me));
+  await change(outsider, me, 'reject');
+  assert.equal(await state(newcomer, other), 'declined');
+  await reject('change_connection', newcomer, { target_id: other, action: 'request' });
+  await change(outsider, me, 'request');
+  await change(outsider, me, 'cancel');
+  assert.equal(await state(outsider, me), 'none');
+
+  await Promise.all([change(newcomer, other, 'request'), change(outsider, me, 'request')]);
+  const clientReceived = await state(newcomer, other) === 'incoming';
+  const receiver = clientReceived ? newcomer : outsider;
+  const sender = clientReceived ? outsider : newcomer;
+  await Promise.all([change(receiver, sender.user.id, 'accept'), change(receiver, sender.user.id, 'accept')]);
+  assert.equal(await state(outsider, me), 'friends');
+  assert.equal(await seesFriendsPost(), true);
+  await change(newcomer, other, 'remove');
+  assert.equal(await seesFriendsPost(), false);
+
+  await change(outsider, me, 'request');
+  await Promise.allSettled([change(newcomer, other, 'accept'), change(newcomer, other, 'block')]);
+  assert.deepEqual(await getProfile(outsider, me), []);
+  assert.equal(await rpc(status, 'profile_by_id', outsider, { target_id: me }), null);
+  assert.deepEqual(await search(outsider, prefix), []);
+  assert.equal((await download(outsider, 'covers', coverPath)).ok, false);
+  assert.ok((await rpc(status, 'my_connections', newcomer, { section: 'blocked' })).some((row) => row.id === other));
+  await reject('change_connection', outsider, { target_id: me, action: 'request' });
+  const blockedFeed = await rpc(status, 'feed_page', outsider, { target_post: friendsPost });
+  assert.deepEqual(blockedFeed, []);
+
+  // Blocks also apply to institutional publications and issuance of new private URLs.
+  await change(newcomer, player.user.id, 'block');
+  assert.deepEqual(await content(newcomer, player.user.id, 'posts'), []);
+  assert.deepEqual(await rpc(status, 'feed_page', newcomer, { target_post: published }), []);
+  await reject('interact_post', newcomer, { target_id: published, action: 'react', value: 'like' });
+  assert.equal((await request(status, '/storage/v1/object/sign/covers/' + coverPath,
+    as(player, { expiresIn: 60 }))).ok, false);
+  await change(newcomer, player.user.id, 'unblock');
+  await change(newcomer, other, 'unblock');
+  assert.equal(await state(outsider, me), 'none');
+  assert.deepEqual((await search(outsider, prefix)).map((row) => row.id), [me]);
+
+  const eventPhoto = event.post_id + '/' + player.user.id + '.png';
+  const eventUpload = await upload(player, 'post-media', eventPhoto);
+  assert.ok(eventUpload.ok, await eventUpload.text());
+  run('docker', ['exec', 'supabase_db_' + stack.id, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c',
+    "insert into public.post_media (post_id,object_path,mime_type,bytes) values ('" +
+    event.post_id + "','" + eventPhoto + "','image/png'," + image.length + ")"], { capture: true });
+  assert.ok((await content(newcomer, player.user.id, 'activity')).some((entry) => entry.event_id === event.id));
+  run('docker', ['exec', 'supabase_db_' + stack.id, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c',
+    "update public.events set starts_at=now()-interval '2 hours', ends_at=now()-interval '1 hour' where id='" +
+    event.id + "'"], { capture: true });
+  assert.ok(!(await content(newcomer, player.user.id, 'activity')).some((entry) => entry.event_id === event.id));
+  assert.ok((await content(player, player.user.id, 'history')).some((entry) => entry.event_id === event.id));
+  assert.deepEqual(await content(newcomer, player.user.id, 'history'), []);
+  assert.ok((await content(player, player.user.id, 'photos')).some((entry) => entry.photo_path === eventPhoto));
+  assert.ok((await download(player, 'post-media', eventPhoto)).ok);
+  await change(newcomer, other, 'block');
+  console.log('M3: perfil, privacidad, amistades concurrentes, bloqueos y archivo de actividad: correctos.');
+  return { bio, coverPath, me, other };
 }
 
 async function rpcMessage(status, session, conversationId, messageId) {

@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import '../../../../core/media/gallery_image.dart';
 
 import '../../../communities/domain/repositories/community_repository.dart';
 
@@ -52,34 +52,7 @@ class FeedPost {
 
 typedef CommunityChoice = ({String id, String name});
 
-class PostPhoto {
-  PostPhoto._(this.bytes, this.extension);
-  final Uint8List bytes;
-  final String extension;
-  String get mime => extension == 'jpg' ? 'image/jpeg' : 'image/$extension';
-
-  factory PostPhoto(Uint8List bytes) {
-    if (bytes.length > 5242880 || bytes.length < 12) {
-      throw const FormatException();
-    }
-    bool starts(List<int> signature, [int offset = 0]) {
-      for (var i = 0; i < signature.length; i++) {
-        if (signature[i] != bytes[i + offset]) return false;
-      }
-      return true;
-    }
-
-    final ext = starts([255, 216, 255])
-        ? 'jpg'
-        : starts([137, 80, 78, 71, 13, 10, 26, 10])
-        ? 'png'
-        : starts('RIFF'.codeUnits) && starts('WEBP'.codeUnits, 8)
-        ? 'webp'
-        : null;
-    if (ext == null) throw const FormatException();
-    return PostPhoto._(Uint8List.fromList(bytes).asUnmodifiableView(), ext);
-  }
-}
+typedef PostPhoto = GalleryImage;
 
 class PollDraft {
   PollDraft(List<String> options, this.hours, {String? question})
