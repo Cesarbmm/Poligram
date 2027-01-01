@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/communities/presentation/screens/community_detail_screen.dart';
+import '../../features/communities/presentation/screens/create_community_screen.dart';
 import '../../features/auth/domain/repositories/account_repository.dart';
 import '../../features/auth/presentation/providers/account.dart';
 import '../../features/auth/presentation/providers/preview.dart';
@@ -219,12 +221,17 @@ final router = Provider<GoRouter>((ref) {
         ),
       ),
       _route(
-        '/comunidades/:id',
-        const _Detail(
-          'Comunidad',
-          FeatureState(
-            'Detalle de comunidad',
-            'La gestión de comunidades estará disponible en una próxima fase.',
+        '/comunidades/nueva',
+        const _Detail('Nueva comunidad', CreateCommunityScreen()),
+      ),
+      GoRoute(
+        path: '/comunidades/:id',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail(
+            'Comunidad',
+            CommunityDetailScreen(state.pathParameters['id']!),
           ),
         ),
       ),
