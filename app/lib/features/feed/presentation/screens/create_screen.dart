@@ -210,6 +210,13 @@ class _CreateScreenState extends ConsumerState<CreateScreen> {
                             icon: const Icon(Icons.event_available_outlined),
                             label: const Text('Crear evento'),
                           ),
+                          OutlinedButton.icon(
+                            onPressed: sending
+                                ? null
+                                : () => context.push('/mis-planes'),
+                            icon: const Icon(Icons.calendar_month_outlined),
+                            label: const Text('Mis planes'),
+                          ),
                           if (options == null)
                             OutlinedButton.icon(
                               onPressed: () => setState(() {

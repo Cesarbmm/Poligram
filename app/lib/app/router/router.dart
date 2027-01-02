@@ -3,6 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/communities/presentation/screens/edit_event_screen.dart';
+import '../../features/communities/presentation/screens/my_events_screen.dart';
+import '../../features/communities/presentation/screens/community_detail_screen.dart';
+import '../../features/communities/presentation/screens/create_community_screen.dart';
+import '../../features/marketplace/presentation/screens/edit_listing_screen.dart';
+import '../../features/marketplace/presentation/screens/listing_detail_screen.dart';
+import '../../features/marketplace/presentation/screens/marketplace_screen.dart';
+import '../../features/marketplace/presentation/screens/my_listings_screen.dart';
+import '../../features/marketplace/presentation/screens/publish_listing_screen.dart';
 import '../../features/auth/domain/repositories/account_repository.dart';
 import '../../features/auth/presentation/providers/account.dart';
 import '../../features/auth/presentation/providers/preview.dart';
@@ -219,12 +228,29 @@ final router = Provider<GoRouter>((ref) {
         ),
       ),
       _route(
-        '/comunidades/:id',
-        const _Detail(
-          'Comunidad',
-          FeatureState(
-            'Detalle de comunidad',
-            'La gestión de comunidades estará disponible en una próxima fase.',
+        '/comunidades/nueva',
+        const _Detail('Nueva comunidad', CreateCommunityScreen()),
+      ),
+      GoRoute(
+        path: '/comunidades/:id',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail(
+            'Comunidad',
+            CommunityDetailScreen(state.pathParameters['id']!),
+          ),
+        ),
+      ),
+      _route('/mis-planes', const _Detail('Mis planes', MyEventsScreen())),
+      GoRoute(
+        path: '/eventos/:id/editar',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail(
+            'Editar evento',
+            EditEventScreen(state.pathParameters['id']!),
           ),
         ),
       ),
@@ -240,24 +266,41 @@ final router = Provider<GoRouter>((ref) {
           _Detail('Evento', EventDetailScreen(state.pathParameters['id']!)),
         ),
       ),
-      _route(
-        '/marketplace',
-        const _Detail(
-          'Marketplace',
-          FeatureState(
-            'Marketplace estudiantil',
-            'La compraventa estará disponible en una próxima fase.',
+      _route('/marketplace', const _Detail('Marketplace', MarketplaceScreen())),
+      GoRoute(
+        path: '/marketplace/nuevo',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail(
+            'Publicar artículo',
+            PublishListingScreen(
+              initialCommunityId: state.uri.queryParameters['communityId'],
+            ),
           ),
         ),
       ),
       _route(
-        '/marketplace/:id',
-        const _Detail(
-          'Artículo',
-          FeatureState(
-            'Artículo de marketplace',
-            'El catálogo de artículos estará disponible en una próxima fase.',
+        '/marketplace/mios',
+        const _Detail('Mis publicaciones', MyListingsScreen()),
+      ),
+      GoRoute(
+        path: '/marketplace/:id/editar',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail(
+            'Editar artículo',
+            EditListingScreen(state.pathParameters['id']!),
           ),
+        ),
+      ),
+      GoRoute(
+        path: '/marketplace/:id',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail('Artículo', ListingDetailScreen(state.pathParameters['id']!)),
         ),
       ),
       if (kDebugMode)

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:poligram/features/communities/presentation/providers/events.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +18,7 @@ import 'package:poligram/main.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 import 'navigation_test.dart' show TestAccounts;
-import 'm2_feed_test.dart' show Reader, EventsForTest;
+import 'm2_feed_test.dart' show Reader, EventsForTest, EventManagementForTest;
 
 class Campus extends Reader {
   @override
@@ -175,6 +176,10 @@ Future<void> showCampus(
         initialAppearance.overrideWithValue(mode),
         feedRepository.overrideWithValue(repo),
         if (events != null) communityEventsRepository.overrideWithValue(events),
+        if (events is EventsForTest)
+          eventManagementRepository.overrideWithValue(
+            EventManagementForTest(events),
+          ),
         interests.overrideWith(
           (_) async => const [
             Interest('1', 'Matemática', 'academic'),

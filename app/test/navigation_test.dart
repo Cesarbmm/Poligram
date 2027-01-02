@@ -7,6 +7,7 @@ import 'package:poligram/features/auth/presentation/providers/account.dart';
 import 'package:poligram/features/feed/presentation/providers/feed.dart';
 import 'package:poligram/features/profile/presentation/providers/profile.dart';
 import 'package:poligram/features/social/presentation/providers/discovery.dart';
+import 'package:poligram/features/communities/presentation/providers/communities.dart';
 import 'package:poligram/main.dart';
 
 class TestAccounts implements AccountRepository {
@@ -70,6 +71,7 @@ void main() {
           initialAppearance.overrideWithValue(ThemeMode.dark),
           feed.overrideWith((ref) async => []),
           explorePeople.overrideWith((ref, filters) async => []),
+          communitiesDirectory.overrideWith((ref, key) async => []),
           profileDetails.overrideWith(
             (ref, id) async => (
               id: id,
@@ -108,7 +110,7 @@ void main() {
     for (final (tab, content) in [
       ('Explorar', 'Aún no hay sugerencias'),
       ('Crear', 'Creación de publicaciones'),
-      ('Comunidad', 'Comunidades y eventos'),
+      ('Comunidad', 'Comunidades'),
       ('Perfil', 'Estudiante'),
     ]) {
       await tester.tap(find.widgetWithText(NavigationDestination, tab));
