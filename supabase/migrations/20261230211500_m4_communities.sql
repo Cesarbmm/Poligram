@@ -322,19 +322,19 @@ $$;
 create function public.leave_community(community_value uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  current_role public.community_role;
+  v_member_role public.community_role;
 begin
   if community_value is null or not private.is_member() then
     raise exception 'Acceso no autorizado' using errcode = '42501';
   end if;
 
   perform from public.communities where id = community_value for update;
-  select m.role into current_role
+  select m.role into v_member_role
   from public.community_members m
   where m.community_id = community_value and m.user_id = auth.uid();
 
   if not found then return; end if;
-  if current_role = 'owner' then
+  if v_member_role = 'owner' then
     raise exception 'Transfiere la administración antes de salir' using errcode = '22023';
   end if;
 

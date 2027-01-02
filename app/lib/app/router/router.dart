@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/communities/presentation/screens/edit_event_screen.dart';
+import '../../features/communities/presentation/screens/my_events_screen.dart';
+
 import '../../features/communities/presentation/screens/community_detail_screen.dart';
 import '../../features/communities/presentation/screens/create_community_screen.dart';
 import '../../features/auth/domain/repositories/account_repository.dart';
@@ -232,6 +235,18 @@ final router = Provider<GoRouter>((ref) {
           _Detail(
             'Comunidad',
             CommunityDetailScreen(state.pathParameters['id']!),
+          ),
+        ),
+      ),
+      _route('/mis-planes', const _Detail('Mis planes', MyEventsScreen())),
+      GoRoute(
+        path: '/eventos/:id/editar',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          _Detail(
+            'Editar evento',
+            EditEventScreen(state.pathParameters['id']!),
           ),
         ),
       ),

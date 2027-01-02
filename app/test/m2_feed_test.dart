@@ -18,6 +18,9 @@ import 'package:poligram/features/feed/presentation/screens/create_screen.dart';
 import 'package:poligram/features/feed/presentation/screens/event_screen.dart';
 import 'package:poligram/features/feed/presentation/screens/reaction_picker.dart';
 import 'package:timezone/data/latest.dart' as tz;
+import 'package:poligram/core/media/gallery_image.dart';
+import 'package:poligram/features/communities/domain/repositories/event_management_repository.dart';
+import 'package:poligram/features/communities/presentation/providers/events.dart';
 
 import 'navigation_test.dart' show TestAccounts;
 
@@ -127,6 +130,80 @@ class EventsForTest implements CommunityEventsRepository {
         );
 }
 
+class EventManagementForTest implements EventManagementRepository {
+  EventManagementForTest(this.events);
+
+  final EventsForTest events;
+
+  @override
+  Future<GalleryImage?> choosePhoto() async => null;
+
+  @override
+  Future<Uri> privatePhoto(String path) =>
+      throw UnimplementedError('privatePhoto no usado en este test');
+
+  @override
+  Future<String> publish(ManagedEventDraft draft) => events.publish(
+    EventDraft(
+      communityId: draft.communityId,
+      title: draft.title,
+      description: draft.description,
+      location: draft.location,
+      startsAt: draft.startsAt,
+      endsAt: draft.endsAt,
+    ),
+  );
+
+  @override
+  Future<EventDetailView?> findEvent(String id) async {
+    final details = await events.findEvent(id);
+    if (details == null) return null;
+    return EventDetailView(
+      event: details.event,
+      description: details.description,
+      organizerId: 'self',
+      organizer: details.organizer,
+      community: details.community,
+      participants: details.participants,
+      seatsTaken: details.participants,
+      joined: details.joined,
+      canManage: false,
+    );
+  }
+
+  @override
+  Future<void> updateEvent(
+    EventUpdateDraft draft, {
+    String? previousPhotoPath,
+  }) => throw UnimplementedError('updateEvent no usado en este test');
+
+  @override
+  Future<void> setEventStatus(String id, EventStatus status) =>
+      throw UnimplementedError('setEventStatus no usado en este test');
+
+  @override
+  Future<void> reserveEvent(String id) => events.reserveEvent(id);
+
+  @override
+  Future<void> cancelReservation(String id) async {
+    events.joined = false;
+  }
+
+  @override
+  Future<List<MyEventItem>> listMyEvents({
+    MyEventsScope scope = MyEventsScope.upcoming,
+    int offset = 0,
+    int limit = 20,
+  }) async => const [];
+
+  @override
+  Future<List<EventParticipant>> listParticipants(
+    String eventId, {
+    int offset = 0,
+    int limit = 20,
+  }) async => const [];
+}
+
 void main() {
   testWidgets(
     'encuesta requiere pregunta propia y permite modificar opciones',
@@ -188,6 +265,9 @@ void main() {
         overrides: [
           feedRepository.overrideWithValue(repo),
           communityEventsRepository.overrideWithValue(events),
+          eventManagementRepository.overrideWithValue(
+            EventManagementForTest(events),
+          ),
         ],
         child: const MaterialApp(home: Scaffold(body: CreateEventScreen())),
       ),
@@ -199,6 +279,8 @@ void main() {
         150,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
       await tester.tap(finder);
       await tester.pumpAndSettle();
     }
@@ -247,7 +329,12 @@ void main() {
     final events = EventsForTest();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [communityEventsRepository.overrideWithValue(events)],
+        overrides: [
+          communityEventsRepository.overrideWithValue(events),
+          eventManagementRepository.overrideWithValue(
+            EventManagementForTest(events),
+          ),
+        ],
         child: const MaterialApp(
           home: Scaffold(body: EventDetailScreen('evento')),
         ),
